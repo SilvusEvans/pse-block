@@ -354,11 +354,28 @@ test('VM execution: a non-refresh custom block runs to completion before yieldin
   // block ignores the budget and finishes in one go, while a normal block yields each loop round
   // and only advances one or two rounds per step.
   const r = await runProject(src, {steps: 1, workMs: 1});
+  // scratch-vm's Timer uses Date.now() (1ms granularity), so a 0.75ms work budget
+  // can expire before or during the first pass depending on wall-clock jitter.
+  // Give this VM's sequencer a deterministic budget: exactly one pass per _step(),
+  // with the clock frozen while a thread is executing so warp mode finishes its loop.
+  const seq = r.vm.runtime.sequencer;
+  let pass = 0;
+  let inStepThread = false;
+  const origStepThreads = seq.stepThreads.bind(seq);
+  const origStepThread = seq.stepThread.bind(seq);
+  seq.stepThreads = () => { pass = 0; return origStepThreads(); };
+  seq.stepThread = thread => {
+    inStepThread = true;
+    try { return origStepThread(thread); }
+    finally { inStepThread = false; }
+  };
+  seq.timer.timeElapsed = () => (inStepThread ? 0 : pass++ === 0 ? 0 : 1000);
+  r.vm.runtime._step();
   assert.deepEqual(r.errors, []);
   assert.equal(Number(r.variable('快')), 500, 'the non-refresh block did not finish 500 rounds in one frame');
   assert.ok(Number(r.variable('慢')) < 500, `a normal block should not finish in one step, got ${r.variable('慢')}`);
   // Give it enough steps and the normal block still finishes, just slowly
-  for (let i = 0; i < 100; i++) r.vm.runtime._step();
+  for (let i = 0; i < 600; i++) r.vm.runtime._step();
   assert.equal(Number(r.variable('慢')), 500, 'the normal block should eventually finish too');
 });
 
