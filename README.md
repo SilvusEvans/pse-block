@@ -16,6 +16,33 @@ rights, just run the `.exe`. Everything below is about building it yourself from
 npm install
 npm run start                          # Electron app (loads the examples/ menu)
 node src/cli.js examples/hello-en.pseudo -o out/hello.sb3 --parse-check
+node src/cli.js out/hello.sb3 -o out/back.pseudo --lang zh-Hans   # decompile .sb3 back to .pseudo
+```
+
+## MCP server (AI clients)
+
+pseudo2sb3 ships a dependency-free MCP server over stdio (`src/mcp.js`), exposing
+`compile_pseudo`, `decompile_sb3`, `inspect_sb3`, `list_blocks`, `get_block` and
+`get_syntax` to MCP-compatible AI clients without changing the Electron app or CLI.
+
+```bash
+npm run mcp            # start the stdio MCP server
+npm run mcp:selftest   # run the 9-check stdio smoke harness
+```
+
+`mcpServers` configuration example and full tool parameter/return docs (Chinese):
+[docs/mcp.md](docs/mcp.md).
+
+```json
+{
+  "mcpServers": {
+    "pseudo2sb3": {
+      "command": "node",
+      "args": ["E:/Projects/Harvesbit/pseudo2sb3/src/mcp.js"],
+      "cwd": "E:/Projects/Harvesbit/pseudo2sb3"
+    }
+  }
+}
 ```
 
 ## Languages
@@ -128,7 +155,8 @@ reference for all four languages, generated from the same tables the compiler re
 | Command | What it does |
 |:--|:--|
 | `npm run start` | Electron desktop app. |
-| `npm run compile -- <in.pseudo> -o <out.sb3>` | CLI compile. Options: `--json`, `--parse-check`, `--no-validate`, `--base-dir dir`, `--lang zh-Hans\|zh-Hant\|en\|ja`. |
+| `npm run compile -- <in.pseudo> -o <out.sb3>` | CLI compile. Options: `--json`, `--parse-check`, `--no-validate`, `--base-dir dir`, `--lang zh-Hans\|zh-Hant\|en\|ja`. Pass a `.sb3` input to decompile back to `.pseudo` (`--no-media` skips media export). |
+| `npm run mcp` / `npm run mcp:selftest` | Run the MCP stdio server / run its standalone smoke check (see [docs/mcp.md](docs/mcp.md)). |
 | `npm test` | 68 tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution, i18n equivalence. |
 | `npm run check-catalog` | Verifies the block metadata against the `scratch-blocks` / `scratch-vm` sources in `.ref/`. |
 | `npm run smoke` | 52 end-to-end assertions in a real Electron window (needs a desktop session). |
@@ -147,6 +175,9 @@ same md5 as the working tree and the process starts.
 
 ```
 src/cli.js            command line entry point
+src/mcp.js            MCP stdio entry point
+src/mcp/tools.js      MCP tool definitions and pure tool implementations
+src/mcp/server.js     newline-delimited JSON-RPC 2.0 stdio server
 src/build.js          compile + resolve media + pack .sb3
 src/core/compiler.js  lexer / parser / block emitter
 src/core/catalog.js   block metadata (opcodes, slots, dropdowns)
@@ -183,4 +214,4 @@ emitted blocks, and a real run in the VM.
 - `sensing_of` ("… of …") — its options are only known at runtime.
 - Dropdown menus for the hardware extensions (microbit, wedo2, ev3, boost,
   makeymakey, gdxfor, text2speech); their options have no zh-Hant / ja labels.
-- Reverse import (`.sb3` → pseudocode). Planned, not implemented.
+- Reverse import (`.sb3` → pseudocode) IS implemented (`src/core/decompile.js`, CLI `.sb3` input and the MCP `decompile_sb3` tool); known lossy cases are reported as `problems` / `notes`.
