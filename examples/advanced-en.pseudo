@@ -1,0 +1,48 @@
+# TurboWarp / Stretch blocks: camera and scene, rotation style, stretch, counter, for-each, while, all-at-once, list visibility
+global roundNo = 0
+
+stage:
+  list logBook
+
+  when green flag clicked:
+    align scene("bottom-left")
+    add to list(join("start ", roundNo), logBook)
+    show list(logBook)
+    repeat (3):
+      roundNo = roundNo + 1
+      wait (0.2)
+    hide list(logBook)
+
+sprite ship:
+  var i = 0
+
+  when green flag clicked:
+    show
+    set rotation style("left-right")
+    set stretch x to(1.6)
+    change stretch y by(0.4)
+    clear counter
+    for each(i, 8):
+      move steps(18)
+      scroll right(12)
+      increment counter
+      if (counter > 4):
+        say(join("round ", counter))
+    while (x scroll < 120):
+      scroll up(-6)
+      wait (0.05)
+    all at once:
+      say(join("stretch ", x stretch))
+      think(y stretch)
+    if (online):
+      say("connected")
+
+  when touching object("mouse-pointer"):
+    set stretch(20)
+    point towards("mouse-pointer")
+
+  when key pressed("up arrow"):
+    set stretch y to(2)
+
+  when start as clone:
+    say(x stretch)

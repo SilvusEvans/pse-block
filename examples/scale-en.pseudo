@@ -1,0 +1,26 @@
+# Music scale example: the Music extension, a custom block and a list
+global beatLen = 0.25
+
+sprite keys:
+  var pitchNum = 60
+  list playedNotes
+
+  def playOnce(n: num):
+    play note(n, beatLen)
+    add to list(n, playedNotes)
+
+  when green flag clicked:
+    set instrument("Piano")
+    set tempo to(132)
+    repeat (8):
+      playOnce(pitchNum)
+      play drum("Snare Drum", 0.5)
+      pitchNum = pitchNum + 2
+    rest for(1)
+    pitchNum = 60
+    set instrument("Music Box")
+    change tempo by(-40)
+    repeat (3):
+      playOnce(pitchNum)
+      play drum("Wood Block", 0.5)
+      pitchNum = pitchNum + 7

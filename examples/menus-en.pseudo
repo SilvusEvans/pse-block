@@ -1,0 +1,48 @@
+# Dropdown menu example: static menus (layer / clock / math / key) and runtime-filled dynamic menus (point towards / go to)
+global greeting = "hello"
+
+stage:
+  var secs = 0
+
+  when green flag clicked:
+    set drag mode("not draggable")
+    hide all sprites
+    forever:
+      secs = current("second")
+      say for(join(greeting, secs), 2)
+      think for("waiting for the next second", 1)
+
+sprite cat:
+  when green flag clicked:
+    show
+    go to front back("back")
+    point towards("mouse-pointer")
+    set effect("ghost", 40)
+    forever:
+      if (key pressed("space")):
+        goto object("random position")
+        go layers("forward", 1)
+        change effect("brightness", 5)
+      if (key pressed("up arrow")):
+        glideto object(0.3, "mouse-pointer")
+        go layers("backward", 1)
+        change effect("brightness", -5)
+      if (volume > 30):
+        change volume by(-5)
+      wait (0.1)
+
+  when key pressed("right arrow"):
+    say(mathop("ceiling", pick random(1, 10) / 3))
+
+  when start as clone:
+    say(join("costume ", costume number name("name")))
+
+sprite balloon:
+  when green flag clicked:
+    point towards("random position")
+    set sound effect("pan left/right", 0)
+    change sound effect("pitch", 10)
+    clear sound effects
+    say for(join("today is day ", current("date")), 2)
+    say for(join("hello ", username), 2)
+    say for(loudness, 2)

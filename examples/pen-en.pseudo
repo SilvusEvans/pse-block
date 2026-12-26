@@ -1,0 +1,24 @@
+# Pen example: Fibonacci spiral + Stretch deformation
+sprite pen:
+  var stepLen = 2
+  var turnAngle = 11
+
+  when green flag clicked:
+    goto xy(0, 0)
+    point in direction(90)
+    erase all
+    pen down
+    set pen size(3)
+    set pen color to("#ff8800")
+    repeat (80):
+      move steps(stepLen)
+      turn right(turnAngle)
+      stepLen = stepLen + 0.25
+    pen up
+    set stretch x to(150)
+    wait (1)
+    change stretch y by(-50)
+
+stage:
+  when green flag clicked:
+    show variable(stepLen)

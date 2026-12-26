@@ -1,0 +1,37 @@
+# Media example: import real costumes / backdrops / a sound (paths are relative to this file's directory, i.e. examples/)
+# A costume or sound label is always the asset file's basename, so the wav keeps its own name here.
+sprite meteor:
+  costume "assets/head.svg", "assets/body.svg"
+  sound "assets/音效.wav"
+  var laps = 0
+
+  when green flag clicked:
+    goto xy(-150, 90)
+    forever:
+      move steps(4)
+      turn right(9)
+      next costume
+      if (touching("edge")):
+        goto xy(pick random(-200, 200), pick random(-140, 140))
+        play sound until done("音效")
+        laps = laps + 1
+        switch costume("head")
+
+sprite spark:
+  costume "assets/body.svg"
+
+  when start as clone:
+    goto xy(0, 0)
+    switch costume("body")
+
+stage:
+  backdrop "assets/field.svg", "assets/food.svg"
+
+  when green flag clicked:
+    show variable(laps)
+    forever:
+      wait (2)
+      next backdrop
+
+  when backdrop switches("food"):
+    say("a meteor is coming")

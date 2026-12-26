@@ -1,0 +1,44 @@
+# List example: index dropdowns (1 / last / random / all), list contents, iteration and lookup
+global rosterSize = 0
+
+sprite rollcall:
+  list roster
+  var i = 0
+
+  when green flag clicked:
+    add to list("Alice", roster)
+    add to list("Bea", roster)
+    add to list("Cal", roster)
+    rosterSize = length of list(roster)
+    show list(roster)
+    say(join("the whole roster: ", list contents(roster)))
+    wait (1)
+    for each(i, rosterSize):
+      say(join(join(i, " -> "), item of list(i, roster)))
+      wait (0.5)
+    say(join("the last one: ", item of list("last", roster)))
+    wait (1)
+    say(join("picked at random: ", item of list("random", roster)))
+    replace item of list("last", "Zoe", roster)
+    insert at of list(1, "New Kid", roster)
+    if (list contains(roster, "Alice")):
+      say(join(join("Alice stands at ", item num of list("Alice", roster)), " in line"))
+    else:
+      say("Alice is not on the roster")
+    delete of list("all", roster)
+    hide list(roster)
+    say("the roster is empty")
+
+sprite logbook:
+  list logBook
+  var turns = 0
+
+  when I receive("rollcall"):
+    turns = turns + 1
+    add to list(turns, logBook)
+    say(join("entries recorded: ", length of list(logBook)))
+
+stage:
+  when green flag clicked:
+    wait (2)
+    broadcast("rollcall")
