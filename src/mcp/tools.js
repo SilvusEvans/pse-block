@@ -120,7 +120,7 @@ export const TOOL_DEFINITIONS = [
         lang: {type: 'string', enum: LANGS, description: '反解输出的伪代码语言，默认 zh-Hans'},
         assetDir: {type: 'string', description: '伪代码中素材路径的子目录名，默认 assets'},
         includeMedia: {type: 'boolean', description: '写文件时是否同时导出素材，默认 true'},
-        includeBase64: {type: 'boolean', description: '是否在返回中附带完整 .sb3 Base64（通常无需开启）'}
+        includeBase64: {type: 'boolean', description: '是否在返回中附带完整 .sb3 Base64（字段 sb3Base64，通常无需开启）'}
       }
     }
   },
@@ -146,7 +146,7 @@ export const TOOL_DEFINITIONS = [
         group: {type: 'string', description: '分组键或分组名，如 motion / control / events / 运动 / 控制'},
         kind: {type: 'string', description: '形状筛选：hat / stack / cblock / reporter / boolean（也接受中文 帽子/执行/C形/报值/布尔）'},
         lang: {type: 'string', enum: LANGS, description: '分组与形状显示标签语言，默认 zh-Hans'},
-        limit: {type: 'integer', minimum: 1, maximum: 200, description: '最多返回条数，默认 50；0 表示不截断由 maximum 控制（建议 1-200）'},
+        limit: {type: 'integer', minimum: 1, maximum: 200, description: '最多返回条数，1-200，默认 50'},
         offset: {type: 'integer', minimum: 0, description: '分页偏移，默认 0'}
       }
     }
@@ -372,6 +372,7 @@ export async function callTool(name, rawArgs = {}) {
           ok: dc.problems.length === 0,
           sourcePath: filePath,
           savedTo,
+          ...(args.includeBase64 ? {sb3Base64: buffer.toString('base64')} : {}),
           pseudo: dc.pseudo,
           totalBlocks: dc.totalBlocks,
           targetCount: dc.targetCount,

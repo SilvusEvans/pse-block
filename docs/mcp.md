@@ -93,8 +93,9 @@ node src/mcp.js
 | `lang` | string | 否 | 输出伪代码使用的语言，默认 `zh-Hans` |
 | `assetDir` | string | 否 | 伪代码中素材路径的子目录名，默认 `assets` |
 | `includeMedia` | boolean | 否 | 写文件时是否同时导出素材文件，默认 `true` |
+| `includeBase64` | boolean | 否 | 是否在返回中附带原始 `.sb3` 的 Base64 字符串（`sb3Base64` 字段），默认 `false` |
 
-返回：`pseudo`（源码字符串）、`totalBlocks`、`targetCount`、`monitors`、`extensions`、`mediaFiles`、`mediaWritten`、`renames`、`notes`、`problems`、`savedTo`。
+返回：`pseudo`（源码字符串）、`totalBlocks`、`targetCount`、`monitors`、`extensions`、`mediaFiles`、`mediaWritten`、`renames`、`notes`、`problems`、`savedTo`，以及仅在 `includeBase64: true` 时出现的 `sb3Base64`。
 
 > **再编译注意**：反解产物会引用导出的素材路径（如 `assets/backdrop1.png`）。若要把返回的 `pseudo` 再交给 `compile_pseudo`，请把 `baseDir` 设为输出 `.pseudo` 所在目录（素材所在的父目录），或者提供 `outputPath` 让工具自动落盘素材。已知有损项（例如空 C 形分支、未打开监视器的初始位置等）会如实列在 `problems` / `notes` 中。
 
@@ -131,7 +132,7 @@ node src/mcp.js
 | `group` | string | 分组键（如 `motion`、`control`、`event`、`sensing`、`data`）或中/英分组名 |
 | `kind` | string | `hat`（帽子）/ `stack`（执行）/ `cblock`（C 形）/ `reporter`（报值）/ `boolean`（布尔） |
 | `lang` | string | 显示标签语言，默认 `zh-Hans` |
-| `limit` | integer | 1–200，默认 50 |
+| `limit` | integer | 1–200，默认 50（`0` 不受支持，会返回 `INVALID_PARAMS`） |
 | `offset` | integer | 分页偏移，默认 0 |
 
 返回：`total`（符合条件的总数）、`returned`、`hasMore`、`blocks` 数组。每条积木包含 `op`、`kind`、`kindLabel`、`group`、`groupLabel`、四语言 `aliases`、当前语言 `aliases`（`currentLangAliases`）、`params`（参数名、是否字段、`type`、菜单选项等）、`substack`、`syntaxExample`。

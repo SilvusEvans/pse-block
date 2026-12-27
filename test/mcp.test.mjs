@@ -82,6 +82,10 @@ test('decompile_sb3 supports sb3Base64 input and rejects bad input cleanly', asy
   const b64 = fs.readFileSync(tmpSb3).toString('base64');
   const dc = await callTool('decompile_sb3', {sb3Base64: b64, lang: 'en'});
   assert.ok(dc.payload.pseudo.includes('when green flag clicked'));
+  assert.equal(dc.payload.sb3Base64, undefined, 'includeBase64 defaults to false');
+
+  const withB64 = await callTool('decompile_sb3', {sb3Path: tmpSb3, includeBase64: true, lang: 'en'});
+  assert.equal(withB64.payload.sb3Base64, b64, 'includeBase64 returns the original .sb3 bytes as Base64');
 
   await assert.rejects(() => callTool('decompile_sb3', {sb3Base64: 'bm90LWEtemlw'}), /不是 \.sb3 ZIP|不是有效的 \.sb3 ZIP/);
   await assert.rejects(() => callTool('inspect_sb3', {sb3Path: path.join(TMP, 'does-not-exist.sb3')}), /不存在/);
@@ -115,6 +119,20 @@ test('list_blocks and get_block return accurate aliases, slots and dropdown raw 
   const enSyntax = await callTool('get_syntax', {lang: 'en'});
   assert.ok(zhSyntax.payload.syntax.includes('全局') || zhSyntax.payload.syntax.includes('角色'));
   assert.notEqual(zhSyntax.payload.syntax, enSyntax.payload.syntax);
+});
+
+test('list_blocks schema matches implementation for limit (1-200, 0 rejected)', async () => {
+  const schema = TOOL_DEFINITIONS.find(t => t.name === 'list_blocks').inputSchema.properties.limit;
+  assert.equal(schema.minimum, 1);
+  assert.equal(schema.maximum, 200);
+  assert.doesNotMatch(schema.description, /0 表示/);
+
+  const zero = await callTool('list_blocks', {limit: 0}).catch(e => ({err: e}));
+  assert.equal(zero.err?.code || zero.payload?.code, 'INVALID_PARAMS', 'limit 0 is rejected consistently with schema');
+  const tooBig = await callTool('list_blocks', {limit: 201}).catch(e => ({err: e}));
+  assert.equal(tooBig.err?.code || tooBig.payload?.code, 'INVALID_PARAMS');
+  const ok = await callTool('list_blocks', {limit: 1});
+  assert.equal(ok.payload.returned, 1);
 });
 
 test('real stdio process: newline-delimited JSON-RPC round trip over child stdin/stdout, stdout never polluted', async () => {
