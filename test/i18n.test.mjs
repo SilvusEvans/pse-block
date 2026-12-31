@@ -1,7 +1,5 @@
-// i18n layer: pseudocode aliases, structural keywords, menu labels and error messages for four languages.
-// This layer is the most prone to "silent errors" — miss one word in the alias table and the user writes
-// a variable name instead of a block; it compiles without error but the semantics change completely,
-// so here "a synonymous rewrite must produce the same shape" is pinned down as an assertion.
+// i18n layer: pseudocode itself is English-only (Python-style keywords, English aliases, English menu labels).
+// UI strings, message translations and translateMessage stay four-language; this file pins both contracts down.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +7,6 @@ import {compile, PsError} from '../src/core/compiler.js';
 import {aliasReference} from '../src/core/catalog.js';
 import {LANGS, LANG_MENU_ORDER, uiDict, tIn, translateMessage, setLang, getLang, normalizeLang} from '../src/core/i18n.js';
 
-// The language at module load is the default language when the app has no saved setting (later cases call setLang, so capture it first)
 const BOOT_LANG = getLang();
 
 test('the default language is English', () => {
@@ -30,32 +27,46 @@ function blocksOf (src, lang) {
   return {out, byOp};
 }
 
-test('the same logic written in four languages compiles to exactly the same block shapes', () => {
-  const files = {
-    'zh-Hans': 'hello-zh-Hans.pseudo',
-    'zh-Hant': 'hello-zh-Hant.pseudo',
-    en: 'hello-en.pseudo',
-    ja: 'hello-ja.pseudo'
-  };
+test('hello-en.pseudo compiles to the expected block shape regardless of message lang', () => {
   const seen = {};
-  for (const [lang, file] of Object.entries(files)) {
-    const {out, byOp} = blocksOf(read(file), lang);
-    assert.equal(out.totalBlocks, 50, `${file} should have 50 blocks, got ${out.totalBlocks}`);
+  for (const lang of LANGS) {
+    const {out, byOp} = blocksOf(read('hello-en.pseudo'), lang);
+    assert.equal(out.totalBlocks, 50, `hello-en.pseudo should have 50 blocks, got ${out.totalBlocks}`);
     seen[lang] = JSON.stringify(Object.entries(byOp).sort());
   }
-  const base = seen['zh-Hans'];
-  for (const [lang, shape] of Object.entries(seen)) {
-    assert.equal(shape, base, `${lang} opcode histogram differs from Simplified Chinese`);
+  for (const lang of LANGS) assert.equal(seen[lang], seen.en, `${lang} message lang changed block shape`);
+});
+
+test('non-English pseudocode (Chinese, Traditional Chinese, Japanese, Chinese block aliases) is rejected', () => {
+  const badSources = [
+    '舞台:\n  绿旗:\n    移动步(10)\n',
+    '角色 球:\n  绿旗:\n    说("hi")\n',
+    '舞台:\n  當綠旗被點擊:\n    移動步數(10)\n',
+    'ステージ:\n  緑の旗:\n    10 歩動かす\n',
+    'スプライト ボール:\n  緑の旗:\n    隠す\n',
+    'stage:\n  当绿旗被点击:\n    move steps(10)\n',
+    'sprite cat:\n  when green flag clicked:\n    移动 10\n',
+    'sprite cat:\n  when green flag clicked:\n    move steps(10) # ok\n    if (碰到("边缘")):\n      hide\n'
+  ];
+  for (const src of badSources) {
+    assert.throws(() => compile(src, {lang: 'en'}), e => e instanceof PsError, `should reject: ${src}`);
   }
 });
 
-// Fields that carry identifiers: their values change with the language (分数 / score), so mask them when comparing.
+test('menu tables no longer carry Chinese/Japanese labels', async () => {
+  const {MENU_SHADOW} = await import('../src/core/catalog.js');
+  assert.equal(MENU_SHADOW.touching.values['edge'], '_edge_');
+  assert.equal(MENU_SHADOW.touching.values['边缘'], undefined);
+  for (const menu of Object.values(MENU_SHADOW)) {
+    for (const k of Object.keys(menu.values || {})) {
+      assert.ok(!/[一-鿿぀-ヿ]/.test(k), `menu still contains non-English option ${k}`);
+    }
+  }
+});
+
+// Fields that carry identifiers: masked when comparing structural fingerprints.
 const ID_FIELDS = new Set(['VARIABLE', 'LIST', 'BROADCAST_OPTION', 'COSTUME', 'BACKDROP', 'SOUND_MENU']);
 
-// Structural fingerprint: keep only opcodes, raw menu values, numeric literals and subtree shapes;
-// identifiers are always written as <id>. Raw menu values (front / last / abs / up arrow / all…) are
-// language-independent, so they must be strictly equal here; the moment an alias maps to a different
-// value under some language, the fingerprint immediately differs.
 function fingerprint (out) {
   const lines = [];
   for (const t of out.targets) {
@@ -65,7 +76,6 @@ function fingerprint (out) {
       if (typeof v === 'number') return String(v);
       if (typeof v === 'string') return '<str>';
       if (!Array.isArray(v)) return '<obj>';
-      // Variable/list primitives like [12, name, id] / [13, name, id]
       if (typeof v[0] === 'number' && v[0] >= 10 && v[0] <= 13) return '<id>';
       if (v.length === 2 && typeof v[0] === 'number') return expr(v[1]);
       return v.map(expr).join(',');
@@ -91,7 +101,6 @@ function fingerprint (out) {
       }
       const mu = b.mutation;
       if (mu) {
-        // Block names change with the language; keep only the argument type codes (%n / %s / %b) and the warp flag
         if (mu.proccode) parts.push(`proccode=<${String(mu.proccode).split(' ').slice(1).join(' ')}>`);
         if (mu.warp !== undefined) parts.push(`warp=${mu.warp}`);
         if (mu.argumentdefaults) parts.push(`argdefaults=${mu.argumentdefaults}`);
@@ -105,70 +114,46 @@ function fingerprint (out) {
   return lines.join('\n');
 }
 
-test('the English snake example and the Chinese example compile to isomorphic block trees', () => {
-  const a = compile(read('snake-zh-Hans.pseudo'), {lang: 'zh-Hans'});
-  const b = compile(read('snake-en.pseudo'), {lang: 'en'});
-  assert.equal(b.totalBlocks, a.totalBlocks, 'both examples should have the same block count');
-  assert.equal(fingerprint(b), fingerprint(a), 'the English example structural fingerprint differs from the Chinese example');
+test('Python-style spelling variants (underscore alias, parentheses optional, True/and) compile identically', () => {
+  const a = compile('sprite cat:\n  var x = 1\n  when green flag clicked:\n    if x == 1 and True:\n      say "ok"\n', {lang: 'en'});
+  const b = compile('sprite cat:\n  var x = 1\n  when green flag clicked:\n    if (x == 1 and True):\n      say("ok")\n', {lang: 'en'});
+  assert.equal(a.totalBlocks, b.totalBlocks);
+  assert.equal(fingerprint(a), fingerprint(b));
 });
 
-test('the in-app syntax cheat sheet compiles in all four languages', () => {
-  // The cheat sheet is documentation users copy verbatim, so it has to survive the
-  // compiler. It once carried three bugs at once: trailing `#` comments (the lexer only
-  // accepts whole-line comments), a variable used without being declared, and an
-  // English `<-` assignment operator that does not exist. This pins all three down.
+test('the in-app syntax cheat sheet is English in all four UI languages and compiles cleanly', () => {
   const counts = {};
   for (const lang of LANGS) {
-    const out = compile(uiDict(lang)['ref.syntax.text'], {lang});
+    const text = uiDict(lang)['ref.syntax.text'];
+    assert.ok(text.includes('sprite ball:'), `${lang}: syntax cheat sheet should use English sprite keyword`);
+    const out = compile(text, {lang});
     assert.deepEqual(out.warnings, [], `${lang}: the syntax cheat sheet should compile without warnings`);
     counts[lang] = out.totalBlocks;
   }
-  const base = counts[LANGS[0]];
+  const base = counts.en;
   for (const [lang, n] of Object.entries(counts)) {
-    assert.equal(n, base, `${lang} compiles to ${n} blocks, ${LANGS[0]} to ${base}`);
+    assert.equal(n, base, `${lang} compiles to ${n} blocks, en to ${base}`);
   }
 });
 
-test('aliases from the four languages can be mixed (aliases are additive)', () => {
-  const src = [
-    'スプライト ボール:',      // Japanese header
-    '  变量 高さ = 180',        // Simplified declaration
-    '  緑の旗:',                // Japanese hat
-    '    如果 (高さ < 0):',     // Simplified C-shape
-    '      隠す',               // Japanese statement
-    '  當按鍵("空格"):',        // Traditional hat
-    '    複製自己'              // Traditional statement
-  ].join('\n');
-  const {byOp} = blocksOf(src, 'zh-Hans');
-  assert.equal(byOp.event_whenflagclicked, 1);
-  assert.equal(byOp.control_if, 1);
-  assert.equal(byOp.looks_hide, 1);
-  assert.equal(byOp.event_whenkeypressed, 1);
-  assert.equal(byOp.control_create_clone_of, 1);
-});
-
-test('dynamic menu: English edge / Japanese 端 both emit the editor-recognized _edge_', () => {
-  for (const [lang, src] of [
-    ['en', 'stage:\n  when green flag clicked:\n    if (touching("edge")):\n      hide\n'],
-    ['ja', 'ステージ:\n  緑の旗:\n    もし (に触れた("端")):\n      隠す\n'],
-    ['zh-Hant', '舞台:\n  綠旗:\n    如果 (碰到("邊緣")):\n      隱藏\n']
-  ]) {
-    const {out} = blocksOf(src, lang);
+test('dynamic menu: English edge emits the editor-recognized _edge_', () => {
+  for (const lang of ['en', 'ja', 'zh-Hant']) {
+    const {out} = blocksOf('stage:\n  when green flag clicked:\n    if (touching("edge")):\n      hide\n', lang);
     const shadow = Object.values(out.targets[0].blocks).find(b => b.opcode === 'sensing_touchingobjectmenu');
     assert.ok(shadow, `${lang}: no dropdown block emitted`);
     assert.deepEqual(shadow.fields.TOUCHINGOBJECTMENU, ['_edge_'], `${lang}: menu value should be _edge_`);
   }
 });
 
-test('compiler messages are translated per language, Simplified Chinese is byte-for-byte unchanged (baseline of existing tests)', () => {
-  const bad = '舞台:\n  绿旗:\n    未知量 ← 1\n';
+test('compiler messages are translated per language while pseudocode stays English', () => {
+  const bad = 'stage:\n  when green flag clicked:\n    say missingVar\n';
   const zh = (() => { try { compile(bad, {lang: 'zh-Hans'}); } catch (e) { return e.message; } })();
-  assert.equal(zh, '[第 3 行] 未声明的变量 "未知量"');
+  assert.equal(zh, '[第 3 行] 未声明的变量 "missingVar"');
 
   const expect = {
-    'zh-Hant': '[第 3 行] 未宣告的變數 "未知量"',
-    en: '[line 3] Undeclared variable "未知量"',
-    ja: '[3 行目] 宣言されていない変数 "未知量"'
+    'zh-Hant': '[第 3 行] 未宣告的變數 "missingVar"',
+    en: '[line 3] Undeclared variable "missingVar"',
+    ja: '[3 行目] 宣言されていない変数 "missingVar"'
   };
   for (const [lang, want] of Object.entries(expect)) {
     let msg = null;
@@ -185,24 +170,20 @@ test('structural self-check problems are translated too', () => {
   assert.equal(translateMessage('zh-Hant', 'a: 声音 喵 缺 rate'), 'a: 聲音 喵 缺少 rate');
 });
 
-test('the alias reference switches with the language and has no missing group/shape names', () => {
+test('aliasReference exposes English labels and English aliases for every UI language', () => {
   for (const lang of LANGS) {
     const rows = aliasReference(lang);
     assert.ok(rows.length >= 90, `${lang}: too few entries`);
     for (const r of rows) {
       assert.ok(r.groupLabel && r.groupLabel !== '其他', `${lang}: ${r.op} has no group name`);
       assert.ok(r.kindLabel, `${lang}: ${r.op} has no shape name`);
-      assert.ok(r.aliases.length, `${lang}: ${r.op} has no aliases in this language`);
+      assert.ok(r.aliases.length, `${lang}: ${r.op} has no aliases`);
+      assert.ok(!/[一-鿿぀-ヿ]/.test(r.aliases.join(' ')), `${lang}: ${r.op} has non-English alias ${r.aliases}`);
+      assert.ok(!/[一-鿿぀-ヿ]/.test(r.groupLabel + r.kindLabel), `${lang}: non-English group/kind label`);
     }
+    assert.ok(rows.some(r => r.groupLabel === 'Pen'), 'group names are English');
+    assert.equal(rows.find(r => r.op === 'pen_stamp').groupLabel, 'Pen');
   }
-  const zh = aliasReference('zh-Hans');
-  assert.ok(zh.some(r => r.groupLabel === '画笔'), 'Simplified Chinese group names should stay Chinese');
-  const ja = aliasReference('ja');
-  assert.ok(ja.some(r => r.groupLabel === 'ペン'), 'Japanese group names should be Japanese');
-  const en = aliasReference('en');
-  assert.ok(en.some(r => r.groupLabel === 'Pen'), 'English group names should be English');
-  // Group names never fall back to English (that would make "Pen" show up in the Simplified UI)
-  assert.equal(zh.find(r => r.op === 'pen_stamp').groupLabel, '画笔');
 });
 
 test('UI strings are complete in all four languages with no missing keys', () => {
@@ -216,12 +197,10 @@ test('UI strings are complete in all four languages with no missing keys', () =>
   assert.equal(tIn('en', 'btn.save'), 'Save');
   assert.equal(tIn('ja', 'btn.save'), '保存');
   assert.equal(tIn('zh-Hant', 'btn.save'), '儲存');
-  assert.ok(uiDict('ja')['ref.syntax.text'].includes('繰り返す'), 'the Japanese syntax reference should use Japanese wording');
 });
 
 test('language dropdown order: English/Japanese first, the two Chinese variants last', () => {
   assert.deepEqual(LANG_MENU_ORDER, ['en', 'ja', 'zh-Hans', 'zh-Hant']);
-  // Must be a permutation of LANGS: no missing and no extra languages
   assert.deepEqual([...LANG_MENU_ORDER].sort(), [...LANGS].sort());
 });
 

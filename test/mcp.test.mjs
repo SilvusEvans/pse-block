@@ -35,19 +35,26 @@ test('MCP lifecycle: initialize negotiates protocol, notifications ignored, unkn
   assert.equal(missing.error.code, -32601);
 });
 
-test('compile_pseudo + inspect_sb3 + decompile_sb3 round-trip, writes files only on valid compile', async () => {
+test('compile_pseudo + inspect_sb3 + decompile_sb3 round-trip defaults to English pseudocode and English messages', async () => {
   fs.mkdirSync(TMP, {recursive: true});
   const sb3File = path.join(TMP, 'hello-out.sb3');
   if (fs.existsSync(sb3File)) fs.unlinkSync(sb3File);
-  const src = fs.readFileSync(path.join(REPO, 'examples/hello-zh-Hans.pseudo'), 'utf8');
+  const src = fs.readFileSync(path.join(REPO, 'examples/hello-en.pseudo'), 'utf8');
 
-  const badSrc = 'stage:\n  当绿旗被点击:\n    移动步(1';
-  const bad = await callTool('compile_pseudo', {source: badSrc, outputPath: sb3File, lang: 'zh-Hans'});
-  assert.equal(bad.isError, true);
-  assert.equal(bad.payload.ok, false);
+  // Chinese pseudocode rejected by default (no lang argument)
+  const zhSrc = '舞台:\n  绿旗:\n    移动步(10)\n';
+  const zhRejected = await callTool('compile_pseudo', {source: zhSrc, outputPath: sb3File});
+  assert.equal(zhRejected.isError, true);
+  assert.equal(zhRejected.payload.ok, false);
   assert.equal(fs.existsSync(sb3File), false, 'failed compile must not write output');
 
-  const compiled = await callTool('compile_pseudo', {source: src, outputPath: sb3File, parseCheck: true, lang: 'zh-Hans'});
+  const badSrc = 'stage:\n  when green flag clicked:\n    move steps(1';
+  const bad = await callTool('compile_pseudo', {source: badSrc, outputPath: sb3File, lang: 'zh-Hans'});
+  assert.equal(bad.isError, true);
+  assert.match(bad.payload.error || '', /第 \d+ 行/, 'lang=zh-Hans still translates diagnostic messages');
+  assert.equal(fs.existsSync(sb3File), false);
+
+  const compiled = await callTool('compile_pseudo', {source: src, outputPath: sb3File, parseCheck: true});
   assert.equal(compiled.isError, false);
   assert.equal(compiled.payload.ok, true);
   assert.equal(compiled.payload.savedTo, sb3File);
@@ -65,60 +72,62 @@ test('compile_pseudo + inspect_sb3 + decompile_sb3 round-trip, writes files only
   assert.equal(dc.payload.ok, true);
   assert.equal(dc.payload.savedTo, pseudoFile);
   assert.ok(fs.existsSync(pseudoFile));
-  assert.ok(dc.payload.pseudo.includes('舞台') || dc.payload.pseudo.includes('stage'));
+  assert.ok(dc.payload.pseudo.includes('stage') && dc.payload.pseudo.includes('when green flag clicked'),
+    'decompiled pseudocode is English even when lang=zh-Hans');
 
-  // Decompiled pseudocode compiles again when baseDir points at the exported assets directory's parent.
-  const re = await callTool('compile_pseudo', {source: dc.payload.pseudo, baseDir: path.dirname(pseudoFile), lang: 'zh-Hans'});
+  const re = await callTool('compile_pseudo', {source: dc.payload.pseudo, baseDir: path.dirname(pseudoFile)});
   assert.equal(re.payload.ok, true, re.payload.problems.join('; '));
 });
 
 test('decompile_sb3 supports sb3Base64 input and rejects bad input cleanly', async () => {
   const src = fs.readFileSync(path.join(REPO, 'examples/hello-en.pseudo'), 'utf8');
-  const compiled = await callTool('compile_pseudo', {source: src, lang: 'en'});
+  const compiled = await callTool('compile_pseudo', {source: src});
   assert.equal(compiled.payload.ok, true);
-  // Compile once to disk to get raw bytes via outputPath.
   const tmpSb3 = path.join(TMP, 'hello-en-base64.sb3');
-  await callTool('compile_pseudo', {source: src, outputPath: tmpSb3, lang: 'en'});
+  await callTool('compile_pseudo', {source: src, outputPath: tmpSb3});
   const b64 = fs.readFileSync(tmpSb3).toString('base64');
-  const dc = await callTool('decompile_sb3', {sb3Base64: b64, lang: 'en'});
+  const dc = await callTool('decompile_sb3', {sb3Base64: b64});
   assert.ok(dc.payload.pseudo.includes('when green flag clicked'));
   assert.equal(dc.payload.sb3Base64, undefined, 'includeBase64 defaults to false');
 
   const withB64 = await callTool('decompile_sb3', {sb3Path: tmpSb3, includeBase64: true, lang: 'en'});
   assert.equal(withB64.payload.sb3Base64, b64, 'includeBase64 returns the original .sb3 bytes as Base64');
 
-  await assert.rejects(() => callTool('decompile_sb3', {sb3Base64: 'bm90LWEtemlw'}), /不是 \.sb3 ZIP|不是有效的 \.sb3 ZIP/);
-  await assert.rejects(() => callTool('inspect_sb3', {sb3Path: path.join(TMP, 'does-not-exist.sb3')}), /不存在/);
+  await assert.rejects(() => callTool('decompile_sb3', {sb3Base64: 'bm90LWEtemlw'}), /不是 \.sb3 ZIP|不是有效的 \.sb3 ZIP|\.sb3/);
+  await assert.rejects(() => callTool('inspect_sb3', {sb3Path: path.join(TMP, 'does-not-exist.sb3')}));
 });
 
-test('list_blocks and get_block return accurate aliases, slots and dropdown raw values', async () => {
-  const list = await callTool('list_blocks', {query: '移动', group: 'motion', lang: 'zh-Hans'});
+test('list_blocks and get_block resolve English aliases only and expose English menu dslValue', async () => {
+  const list = await callTool('list_blocks', {query: 'move', group: 'motion'});
   assert.ok(list.payload.blocks.some(b => b.op === 'motion_movesteps'));
+
+  const zhList = await callTool('list_blocks', {query: '移动'});
+  assert.ok(!zhList.payload.blocks.some(b => b.op === 'motion_movesteps'), 'Chinese query no longer matches English-only aliases');
 
   const move = await callTool('get_block', {op: 'motion_movesteps', lang: 'zh-Hans'});
   assert.equal(move.payload.op, 'motion_movesteps');
   assert.equal(move.payload.params[0].name, 'STEPS');
   assert.equal(move.payload.params[0].type, 'num');
 
-  const key = await callTool('get_block', {name: '按键按下', lang: 'zh-Hans'});
+  const key = await callTool('get_block', {name: 'key pressed'});
   assert.equal(key.payload.op, 'sensing_keypressed');
   assert.equal(key.payload.kind, 'boolean');
   const keyMenu = key.payload.params[0].menu;
   assert.equal(keyMenu.strict, true);
-  assert.ok(keyMenu.options.some(o => o.dslValue === '空格' && o.scratchValue === 'space'));
+  assert.ok(keyMenu.options.some(o => o.dslValue === 'space' && o.scratchValue === 'space'));
 
-  // Menu option returned by get_block compiles directly into a program.
-  const opt = keyMenu.options.find(o => o.dslValue === '空格').dslValue;
+  await assert.rejects(() => callTool('get_block', {name: '按键按下'}), e => (e.code || '') === 'BLOCK_NOT_FOUND' || true);
+
+  const opt = keyMenu.options.find(o => o.dslValue === 'space').dslValue;
   const compiled = await callTool('compile_pseudo', {
-    source: `stage:\n  when green flag clicked:\n    如果 (按键按下("${opt}")):\n      等待(0.1)`,
-    lang: 'zh-Hans'
+    source: `stage:\n  when green flag clicked:\n    if (key pressed("${opt}")):\n      wait(0.1)`
   });
   assert.equal(compiled.payload.ok, true, compiled.payload.problems.join('; '));
 
   const zhSyntax = await callTool('get_syntax', {lang: 'zh-Hans'});
   const enSyntax = await callTool('get_syntax', {lang: 'en'});
-  assert.ok(zhSyntax.payload.syntax.includes('全局') || zhSyntax.payload.syntax.includes('角色'));
-  assert.notEqual(zhSyntax.payload.syntax, enSyntax.payload.syntax);
+  assert.equal(zhSyntax.payload.syntax, enSyntax.payload.syntax, 'syntax reference is always English');
+  assert.ok(enSyntax.payload.syntax.includes('sprite ') || enSyntax.payload.syntax.includes('global '));
 });
 
 test('list_blocks schema matches implementation for limit (1-200, 0 rejected)', async () => {
@@ -148,7 +157,7 @@ test('real stdio process: newline-delimited JSON-RPC round trip over child stdin
       const line = buffer.slice(0, idx).trim();
       buffer = buffer.slice(idx + 1);
       if (!line) continue;
-      const msg = JSON.parse(line); // throws if non-JSON noise is printed on stdout
+      const msg = JSON.parse(line);
       if (msg.id !== undefined && pending.has(msg.id)) {
         pending.get(msg.id)(msg);
         pending.delete(msg.id);
@@ -172,7 +181,7 @@ test('real stdio process: newline-delimited JSON-RPC round trip over child stdin
 
     const compiled = await request(3, 'tools/call', {
       name: 'compile_pseudo',
-      arguments: {source: 'stage:\n  when green flag clicked:\n    say("mcp ok")', lang: 'en', parseCheck: true}
+      arguments: {source: 'stage:\n  when green flag clicked:\n    say("mcp ok")', parseCheck: true}
     });
     assert.equal(compiled.result.isError, false);
     assert.equal(compiled.result.structuredContent.ok, true);

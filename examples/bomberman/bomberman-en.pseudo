@@ -1,0 +1,702 @@
+# English game example (English-only Python-style pseudocode)
+global v_1 = 0
+global v_2 = 1
+global v_3 = 0
+global v_4 = 0
+global v_5 = 0
+global v_6 = 129
+global v_7 = 0
+global v_8 = 13
+global v_9 = 11
+global v_10 = 19
+global v_11 = 2
+global v_12 = 8
+global v_13 = 40
+global v_14 = 60
+global v_15 = 15
+global v_16 = 3
+global v_17 = 2
+global v_18 = 15
+global x_x = -95
+global y_x = 16
+global v_19 = 0
+global v_20 = 0
+global x_x_2 = 0
+global y_x_2 = 0
+global v_21 = 0
+global v_22 = 2
+global v_23 = 0
+global v_24 = 0
+global v_25 = 0
+global c_x = 0
+global r_x = 0
+global v_26 = 0
+global v_27 = 0
+global v_28 = 0
+global v_29 = 0
+global v_30 = 0
+global v_31 = 0
+global v_32 = 0
+global v_33 = 0
+global v_34 = 0
+global c = 0
+global r = 0
+global nc = 0
+global nr = 0
+global dc = 0
+global dr = 0
+global v_35 = 0
+global i_x = 0
+global dx = 0
+global dy = 0
+
+stage:
+  backdrop "assets/asset_1.svg"
+  list v_36
+  list v_37
+  list v_38
+  list v_39
+  list v_40
+  list v_41
+  list v_42
+
+sprite board_view:
+  initially hidden
+  costume "assets/asset_2.svg"
+  costume "assets/asset_3.svg"
+  costume "assets/asset_4.svg"
+  costume "assets/asset_5.svg"
+  private v_43 = 0
+  private v_44 = 0
+
+  def custom_block warp:
+    repeat(v_8 * v_9 - v_43):
+      v_43 += 1
+      create clone of("myself")
+
+  def custom_block2 warp:
+    v_30 = item of list(v_43, v_36)
+    if v_5 == 1 and v_43 == v_6:
+      switch costume(4)
+      show
+    else:
+      if v_30 == 1:
+        switch costume(2)
+        show
+      else:
+        if v_30 == 2:
+          switch costume(3)
+          show
+        else:
+          switch costume(1)
+          show
+
+  when green flag clicked:
+    hide
+    v_44 = 0
+    v_43 = 0
+    custom_block()
+
+  when start as clone:
+    v_44 = 1
+    goto xy(-114 + (v_43 - 1) % v_8 * v_10, 35 - mathop("floor", (v_43 - 1) / v_8) * v_10)
+    custom_block2()
+
+  when I receive("refresh board"):
+    if v_44 == 1:
+      custom_block2()
+
+sprite bomb_view:
+  initially hidden
+  costume "assets/asset_6.svg"
+  costume "assets/asset_7.svg"
+  costume "assets/asset_8.svg"
+  private v_45 = 0
+  private v_44 = 0
+
+  when green flag clicked:
+    hide
+    v_44 = 0
+    v_45 = 0
+    repeat(v_12):
+      v_45 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_44 = 1
+
+  when I receive("refresh bombs"):
+    if v_44 == 1:
+      if v_45 <= length of list(v_37):
+        v_29 = item of list(v_45, v_37)
+        goto xy(-114 + (v_29 - 1) % v_8 * v_10, 35 - mathop("floor", (v_29 - 1) / v_8) * v_10)
+        switch costume(1 + v_7 % 3)
+        show
+      else:
+        hide
+
+sprite blast_view:
+  initially hidden
+  costume "assets/asset_9.svg"
+  private v_45 = 0
+  private v_44 = 0
+
+  when green flag clicked:
+    hide
+    v_44 = 0
+    v_45 = 0
+    repeat(v_13):
+      v_45 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_44 = 1
+
+  when I receive("refresh blasts"):
+    if v_44 == 1:
+      if v_45 <= length of list(v_39):
+        v_29 = item of list(v_45, v_39)
+        goto xy(-114 + (v_29 - 1) % v_8 * v_10, 35 - mathop("floor", (v_29 - 1) / v_8) * v_10)
+        show
+      else:
+        hide
+
+sprite enemy_view:
+  initially hidden
+  costume "assets/asset_10.svg"
+  private v_46 = 0
+  private v_44 = 0
+  private v_47 = 0
+  private v_48 = 0
+  private x_x_3 = 0
+  private y_x_3 = 0
+  private v_19 = 0
+  private v_20 = 0
+  private x_x_2 = 0
+  private y_x_2 = 0
+  private v_49 = 1
+  private v_50 = 1
+  private v_51 = 2
+  private v_52 = 0
+  private dx_x = 0
+  private dy_x = 0
+  private v_53 = 0
+  private v_54 = 0
+  private v_35 = 0
+  private dc = 0
+  private dr = 0
+  private c = 0
+  private r = 0
+  private nc = 0
+  private nr = 0
+  private v_55 = 0
+  private v_56 = 0
+  private pc = 0
+  private pr = 0
+  private ec = 0
+  private er = 0
+
+  def custom_block3 warp:
+    if v_46 <= v_3:
+      v_48 = item of list(v_46, v_41)
+      x_x_3 = -114 + (v_48 - 1) % v_8 * v_10
+      y_x_3 = 35 - mathop("floor", (v_48 - 1) / v_8) * v_10
+      v_49 = pick random(1, 4)
+      v_50 = 1
+      v_19 = 0
+      v_51 = v_17
+      goto xy(x_x_3, y_x_3)
+      show
+    else:
+      v_50 = 0
+      hide
+      goto xy(9999, 9999)
+
+  def fn_46(dir: num) warp:
+    v_52 = 0
+    dc = 0
+    dr = 0
+    if dir == 1:
+      dr = -1
+    if dir == 2:
+      dr = 1
+    if dir == 3:
+      dc = -1
+    if dir == 4:
+      dc = 1
+    c = (v_48 - 1) % v_8
+    r = mathop("floor", (v_48 - 1) / v_8)
+    nc = c + dc
+    nr = r + dr
+    if nc >= 0 and (nc < v_8 and (nr >= 0 and nr < v_9)):
+      v_35 = nr * v_8 + nc + 1
+      if(item of list(v_35, v_36) == 0 and not list contains(v_37, v_35)):
+        v_52 = 1
+
+  def fn_710(dir: num) warp:
+    dc = 0
+    dr = 0
+    if dir == 1:
+      dr = -1
+    if dir == 2:
+      dr = 1
+    if dir == 3:
+      dc = -1
+    if dir == 4:
+      dc = 1
+    c = (v_48 - 1) % v_8
+    r = mathop("floor", (v_48 - 1) / v_8)
+    nc = c + dc
+    nr = r + dr
+    v_20 = nr * v_8 + nc + 1
+    x_x_2 = -114 + nc * v_10
+    y_x_2 = 35 - nr * v_10
+    v_35 = v_20
+    if item of list(v_35, v_36) == 0 and not list contains(v_37, v_35):
+      v_52 = 1
+    else:
+      v_52 = 0
+
+  def custom_block4 warp:
+    v_50 = 0
+    v_3 -= 1
+    v_1 += 100
+    hide
+    goto xy(9999, 9999)
+
+  def custom_block5 warp:
+    v_53 = 0
+    v_55 = pick random(1, 4)
+    repeat(4):
+      fn_46(v_55)
+      if v_52 == 1:
+        v_53 = v_55
+      v_55 += 1
+      if v_55 > 4:
+        v_55 = 1
+
+  def custom_block6 warp:
+    v_53 = 0
+    pc = (v_18 - 1) % v_8
+    pr = mathop("floor", (v_18 - 1) / v_8)
+    ec = (v_48 - 1) % v_8
+    er = mathop("floor", (v_48 - 1) / v_8)
+    v_54 = mathop("abs", pc - ec) + mathop("abs", pr - er)
+    v_56 = 0
+    if v_54 <= 5 and not ec == pc and pr == er:
+      v_56 = 1
+      if mathop("abs", pc - ec) >= mathop("abs", pr - er):
+        if pc > ec:
+          v_53 = 4
+        else:
+          v_53 = 3
+      else:
+        if pr > er:
+          v_53 = 2
+        else:
+          v_53 = 1
+      fn_710(v_53)
+      if v_52 == 0:
+        v_56 = 0
+        v_53 = 0
+    if v_56 == 0:
+      custom_block5()
+    if v_53 > 0:
+      fn_710(v_53)
+      if v_52 == 1:
+        v_49 = v_53
+        v_19 = 1
+
+  def custom_block7 warp:
+    if v_19 == 1:
+      dx_x = x_x_2 - x_x_3
+      if dx_x > v_51:
+        dx_x = v_51
+      if dx_x < 0 - v_51:
+        dx_x = 0 - v_51
+      dy_x = y_x_2 - y_x_3
+      if dy_x > v_51:
+        dy_x = v_51
+      if dy_x < 0 - v_51:
+        dy_x = 0 - v_51
+      x_x_3 += dx_x
+      y_x_3 += dy_x
+      if(mathop("abs", x_x_2 - x_x_3) < v_51 and mathop("abs", y_x_2 - y_x_3) < v_51):
+        x_x_3 = x_x_2
+        y_x_3 = y_x_2
+        v_19 = 0
+        v_48 = v_20
+      goto xy(x_x_3, y_x_3)
+    else:
+      custom_block6()
+    if(list contains(v_39, v_48)):
+      custom_block4()
+
+  when green flag clicked:
+    hide
+    v_44 = 0
+    v_47 = 0
+    repeat(4):
+      v_47 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_44 = 1
+    v_46 = v_47
+    v_51 = v_17
+    v_50 = 1
+    v_19 = 0
+    v_48 = 0
+    repeat until length of list(v_41) > 0:
+      wait(0.05)
+    custom_block3()
+    forever:
+      if v_4 == 0 and (v_50 == 1 and v_48 > 0):
+        custom_block7()
+      wait(0.04)
+
+  when I receive("reset enemies"):
+    if v_44 == 1:
+      custom_block3()
+
+sprite digit_view:
+  initially hidden
+  costume "assets/asset_11.svg"
+  costume "assets/asset_12.svg"
+  costume "assets/asset_13.svg"
+  costume "assets/asset_14.svg"
+  costume "assets/asset_15.svg"
+  costume "assets/asset_16.svg"
+  costume "assets/asset_17.svg"
+  costume "assets/asset_18.svg"
+  costume "assets/asset_19.svg"
+  costume "assets/asset_20.svg"
+  private v_57 = 0
+  private v_44 = 0
+  private v_58 = 0
+  private v_59 = 0
+  private v_60 = 1
+
+  when green flag clicked:
+    hide
+    v_44 = 0
+    v_57 = 0
+    repeat(6):
+      v_57 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_44 = 1
+    if v_57 <= 4:
+      goto xy(-150 + (v_57 - 1) * 20, 150)
+    else:
+      goto xy(-150 + (v_57 - 5) * 20, 120)
+
+  when I receive("refresh digits"):
+    if v_44 == 1:
+      if v_57 <= 4:
+        v_58 = v_1
+        v_59 = v_57
+        v_60 = 4
+      else:
+        v_58 = v_2
+        v_59 = v_57
+        v_60 = 6
+      if v_57 < v_60 and v_58 < item of list(v_59, v_42):
+        hide
+      else:
+        switch costume(mathop("floor", v_58 / item of list(v_59, v_42)) % 10 + 1)
+        show
+
+sprite player:
+  costume "assets/asset_21.svg"
+
+  def custom_block8 warp:
+    delete all of(v_36)
+    i_x = 0
+    repeat(v_8 * v_9):
+      i_x += 1
+      c = (i_x - 1) % v_8
+      r = mathop("floor", (i_x - 1) / v_8)
+      v_30 = 0
+      if c == 0 or (c == v_8 - 1 or (r == 0 or r == v_9 - 1)):
+        v_30 = 1
+      else:
+        if c % 2 == 0 and r % 2 == 0:
+          v_30 = 1
+        else:
+          if r <= 2 and c <= 2:
+            v_30 = 0
+          else:
+            if(pick random(0, 99) < 60):
+              v_30 = 2
+      add to list(v_30, v_36)
+
+  def custom_block9 warp:
+    if(not list contains(v_39, v_26)):
+      add to list(v_26, v_39)
+      add to list(v_15, v_40)
+
+  def fn_866(dir: num) warp:
+    v_24 = 0
+    dc = 0
+    dr = 0
+    if dir == 1:
+      dr = -1
+    if dir == 2:
+      dr = 1
+    if dir == 3:
+      dc = -1
+    if dir == 4:
+      dc = 1
+    c = (v_18 - 1) % v_8
+    r = mathop("floor", (v_18 - 1) / v_8)
+    nc = c + dc
+    nr = r + dr
+    if nc >= 0 and (nc < v_8 and (nr >= 0 and nr < v_9)):
+      v_20 = nr * v_8 + nc + 1
+      x_x_2 = -114 + nc * v_10
+      y_x_2 = 35 - nr * v_10
+      if(item of list(v_20, v_36) == 0 and not list contains(v_37, v_20)):
+        v_24 = 1
+
+  def custom_block10 warp:
+    custom_block8()
+    v_3 = 2 + v_2
+    if v_3 > 4:
+      v_3 = 4
+    v_22 = 2
+    v_21 = 0
+    v_17 = 2 + (v_2 - 1) * 0.5
+    delete all of(v_37)
+    delete all of(v_38)
+    delete all of(v_39)
+    delete all of(v_40)
+    delete all of(v_41)
+    delete all of(v_42)
+    add to list(1000, v_42)
+    add to list(100, v_42)
+    add to list(10, v_42)
+    add to list(1, v_42)
+    add to list(10, v_42)
+    add to list(1, v_42)
+    v_18 = 15
+    x_x = -114 + 1 * v_10
+    y_x = 35 - 1 * v_10
+    v_19 = 0
+    v_20 = 0
+    v_5 = 1
+    v_6 = 129
+    v_4 = 0
+    add to list(43, v_41)
+    add to list(49, v_41)
+    add to list(95, v_41)
+    add to list(101, v_41)
+    replace item of list(43, 0, v_36)
+    replace item of list(42, 0, v_36)
+    replace item of list(44, 0, v_36)
+    replace item of list(30, 0, v_36)
+    replace item of list(56, 0, v_36)
+    replace item of list(49, 0, v_36)
+    replace item of list(48, 0, v_36)
+    replace item of list(50, 0, v_36)
+    replace item of list(36, 0, v_36)
+    replace item of list(62, 0, v_36)
+    replace item of list(95, 0, v_36)
+    replace item of list(94, 0, v_36)
+    replace item of list(96, 0, v_36)
+    replace item of list(82, 0, v_36)
+    replace item of list(108, 0, v_36)
+    replace item of list(101, 0, v_36)
+    replace item of list(100, 0, v_36)
+    replace item of list(102, 0, v_36)
+    replace item of list(88, 0, v_36)
+    replace item of list(114, 0, v_36)
+    replace item of list(129, 0, v_36)
+    broadcast("refresh board")
+    broadcast("refresh bombs")
+    broadcast("refresh blasts")
+    broadcast("refresh digits")
+    broadcast("reset enemies")
+    broadcast("hide overlay")
+    goto xy(x_x, y_x)
+
+  def custom_block11 warp:
+    if(v_21 < v_11 and not list contains(v_37, v_18)):
+      v_21 += 1
+      add to list(v_18, v_37)
+      add to list(v_14, v_38)
+
+  def custom_block12 warp:
+    v_33 = 0
+    repeat until v_33 >= length of list(v_37):
+      v_33 += 1
+      replace item of list(v_33, item of list(v_33, v_38) - 1, v_38)
+    v_34 = 0
+    repeat until v_34 == 1:
+      v_34 = 1
+      v_33 = 0
+      repeat until v_33 >= length of list(v_37):
+        v_33 += 1
+        if(item of list(v_33, v_38) <= 0):
+          v_34 = 0
+          fn_39(v_33)
+
+  def fn_39(arg1: num) warp:
+    v_29 = item of list(arg1, v_37)
+    delete of list(arg1, v_37)
+    delete of list(arg1, v_38)
+    v_21 -= 1
+    v_26 = v_29
+    custom_block9()
+    fn_919(0, -1)
+    fn_919(0, 1)
+    fn_919(-1, 0)
+    fn_919(1, 0)
+
+  def fn_919(ddc: num, ddr: num) warp:
+    v_25 = 0
+    v_27 = 0
+    repeat until v_27 == 1:
+      v_25 += 1
+      if v_25 > v_22:
+        v_27 = 1
+      else:
+        c_x = (v_29 - 1) % v_8 + ddc * v_25
+        r_x = mathop("floor", (v_29 - 1) / v_8) + ddr * v_25
+        if c_x < 0 or (c_x >= v_8 or (r_x < 0 or r_x >= v_9)):
+          v_27 = 1
+        else:
+          v_26 = r_x * v_8 + c_x + 1
+          if item of list(v_26, v_36) == 1:
+            v_27 = 1
+          else:
+            custom_block9()
+            if item of list(v_26, v_36) == 2:
+              replace item of list(v_26, 0, v_36)
+              v_1 += 10
+              v_27 = 1
+            else:
+              if(list contains(v_37, v_26)):
+                v_28 = 0
+                repeat until v_28 >= length of list(v_37):
+                  v_28 += 1
+                  if(item of list(v_28, v_37) == v_26):
+                    replace item of list(v_28, 0, v_38)
+
+  def custom_block13 warp:
+    v_31 = 1
+    repeat until v_31 > length of list(v_39):
+      v_32 = item of list(v_31, v_40) - 1
+      replace item of list(v_31, v_32, v_40)
+      if v_32 <= 0:
+        delete of list(v_31, v_39)
+        delete of list(v_31, v_40)
+      else:
+        v_31 += 1
+
+  def custom_block14 warp:
+    v_23 = 0
+    if key pressed("up arrow"):
+      v_23 = 1
+    else:
+      if key pressed("down arrow"):
+        v_23 = 2
+      else:
+        if key pressed("left arrow"):
+          v_23 = 3
+        else:
+          if key pressed("right arrow"):
+            v_23 = 4
+    if v_23 > 0:
+      fn_866(v_23)
+      if v_24 == 1:
+        v_19 = 1
+
+  def custom_block15 warp:
+    if v_19 == 1:
+      dx = x_x_2 - x_x
+      if dx > v_16:
+        dx = v_16
+      if dx < 0 - v_16:
+        dx = 0 - v_16
+      dy = y_x_2 - y_x
+      if dy > v_16:
+        dy = v_16
+      if dy < 0 - v_16:
+        dy = 0 - v_16
+      x_x += dx
+      y_x += dy
+      if(mathop("abs", x_x_2 - x_x) < v_16 and mathop("abs", y_x_2 - y_x) < v_16):
+        x_x = x_x_2
+        y_x = y_x_2
+        v_19 = 0
+        v_18 = v_20
+      goto xy(x_x, y_x)
+    else:
+      custom_block14()
+
+  def custom_block16:
+    v_4 = 1
+    broadcast("win")
+    wait(1.5)
+    v_2 += 1
+    custom_block10()
+
+  def custom_block17:
+    v_4 = 2
+    broadcast("lose")
+    wait(2)
+    v_2 = 1
+    v_1 = 0
+    custom_block10()
+
+  def custom_block18 warp:
+    if v_3 <= 0:
+      custom_block16()
+    else:
+      if(touching("asset_10") or list contains(v_39, v_18)):
+        custom_block17()
+    if v_5 == 1 and v_18 == v_6:
+      custom_block16()
+
+  when green flag clicked:
+    set size(80)
+    show
+    custom_block10()
+    forever:
+      if v_4 == 0:
+        custom_block15()
+        if key pressed("space"):
+          custom_block11()
+        custom_block12()
+        custom_block13()
+        custom_block18()
+      v_7 += 1
+      broadcast("refresh board")
+      broadcast("refresh bombs")
+      broadcast("refresh blasts")
+      broadcast("refresh digits")
+      wait(0.03)
+
+sprite info_view:
+  initially hidden
+  costume "assets/asset_22.svg"
+  costume "assets/asset_23.svg"
+
+  when green flag clicked:
+    hide
+    goto xy(0, -10)
+
+  when I receive("lose"):
+    switch costume(1)
+    go to front back("front")
+    show
+
+  when I receive("win"):
+    switch costume(2)
+    go to front back("front")
+    show
+
+  when I receive("hide overlay"):
+    hide

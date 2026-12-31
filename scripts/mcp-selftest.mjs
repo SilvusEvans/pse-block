@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Standalone smoke check for pseudo2sb3-mcp: launches `src/mcp.js` as a child process,
-// talks real newline-delimited JSON-RPC over stdio, and verifies compile → inspect → decompile round trip
+// talks real newline-delimited JSON-RPC over stdio, and verifies compile -> inspect -> decompile round trip
 // plus catalog queries. Exits 0 and prints `MCP SELFTEST PASS` on success.
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -48,28 +48,32 @@ try {
   const list = await request(2, 'tools/list', {});
   assert(list.result.tools.length === 6, `tools/list returns 6 tools (got ${list.result.tools.length})`);
 
-  const syntax = await request(3, 'tools/call', {name: 'get_syntax', arguments: {lang: 'zh-Hans'}});
-  assert(syntax.result.structuredContent.syntax.length > 50, 'get_syntax returns non-empty syntax reference');
+  const syntax = await request(3, 'tools/call', {name: 'get_syntax', arguments: {}});
+  assert(syntax.result.structuredContent.syntax.length > 50 && syntax.result.structuredContent.syntax.includes('sprite '), 'get_syntax returns English syntax reference by default');
 
-  const getBlock = await request(4, 'tools/call', {name: 'get_block', arguments: {name: '移动步', lang: 'zh-Hans'}});
-  assert(getBlock.result.structuredContent.op === 'motion_movesteps', 'get_block resolves Chinese alias 移动步');
+  const getBlock = await request(4, 'tools/call', {name: 'get_block', arguments: {name: 'move steps'}});
+  assert(getBlock.result.structuredContent.op === 'motion_movesteps', 'get_block resolves English alias "move steps" by default');
 
-  const search = await request(5, 'tools/call', {name: 'list_blocks', arguments: {query: '广播', lang: 'zh-Hans'}});
+  const rejectZh = await request(5, 'tools/call', {name: 'get_block', arguments: {name: '移动步'}});
+  assert(rejectZh.result.isError === true, 'get_block rejects non-English pseudocode alias');
+
+  const search = await request(5, 'tools/call', {name: 'list_blocks', arguments: {query: 'broadcast'}});
   assert(search.result.structuredContent.total >= 2, 'list_blocks finds broadcast blocks');
 
   const sb3File = path.join(tmp, 'demo.sb3');
-  const src = '角色 cat:\n  当绿旗被点击:\n    重复(3):\n      移动步(10)';
-  const comp = await request(6, 'tools/call', {name: 'compile_pseudo', arguments: {source: src, outputPath: sb3File, lang: 'zh-Hans', parseCheck: true}});
-  assert(comp.result.structuredContent.ok && fs.existsSync(sb3File), 'compile_pseudo writes a real .sb3 file');
+  const src = 'sprite cat:\n  when green flag clicked:\n    repeat (3):\n      move steps(10)';
+  const comp = await request(6, 'tools/call', {name: 'compile_pseudo', arguments: {source: src, outputPath: sb3File, parseCheck: true}});
+  assert(comp.result.structuredContent.ok && fs.existsSync(sb3File), 'compile_pseudo writes a real .sb3 file with default English settings');
 
-  const insp = await request(7, 'tools/call', {name: 'inspect_sb3', arguments: {sb3Path: sb3File, lang: 'zh-Hans'}});
+  const insp = await request(7, 'tools/call', {name: 'inspect_sb3', arguments: {sb3Path: sb3File}});
   assert(insp.result.structuredContent.ok && insp.result.structuredContent.targetCount === 2, 'inspect_sb3 validates generated project');
 
   const pseudoFile = path.join(tmp, 'back.pseudo');
   const back = await request(8, 'tools/call', {name: 'decompile_sb3', arguments: {sb3Path: sb3File, outputPath: pseudoFile, lang: 'zh-Hans'}});
-  assert(back.result.structuredContent.pseudo.includes('cat') && fs.existsSync(pseudoFile), 'decompile_sb3 recovers pseudocode and media');
+  assert(back.result.structuredContent.pseudo.includes('cat') && back.result.structuredContent.pseudo.includes('when green flag clicked') && fs.existsSync(pseudoFile),
+    'decompile_sb3 returns English pseudocode even when lang=zh-Hans');
 
-  const recomp = await request(9, 'tools/call', {name: 'compile_pseudo', arguments: {source: back.result.structuredContent.pseudo, baseDir: tmp, lang: 'zh-Hans'}});
+  const recomp = await request(9, 'tools/call', {name: 'compile_pseudo', arguments: {source: back.result.structuredContent.pseudo, baseDir: tmp}});
   assert(recomp.result.structuredContent.ok, 'decompiled pseudocode compiles cleanly again');
 
   console.log(`MCP SELFTEST PASS (${checks.length}/${checks.length} checks)`);

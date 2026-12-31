@@ -47,56 +47,39 @@ npm run mcp:selftest   # run the 9-check stdio smoke harness
 
 ## Languages
 
-The UI and the pseudocode DSL both speak **English, 简体中文, 繁體中文 and 日本語**.
-
-- **English is the primary language.** It is the runtime default (`getLang()`),
-  it is listed first in `LANGS`, and it is the fallback when a message has no
-  translation.
-- Aliases are **additive**: all four languages' spellings are accepted at the
-  same time, and they can be mixed inside one file. `src/core/aliases-i18n.js`
-  only ever appends to the `zh` / `en` tables, never replaces them.
-- The compiler's internal error messages are authored in Simplified Chinese and
-  translated at the boundary by `translateMessage(lang, text)` — the message
-  template *is* the key (the gettext `msgid` idea), so Simplified Chinese output
-  stays byte-for-byte stable. See `src/core/i18n.js`.
+- **Pseudocode is English-only (Python-style).** Block aliases, event hats, structural keywords
+  (`sprite`, `stage`, `global`, `var`, `private`, `list`, `def`, `when`, `if`, `elif`, `else`,
+  `repeat`, `forever`, `while`, `for each`, `and`, `or`, `not`, `True`, `False`, `pass`),
+  menu labels and compound assignment (`+=` / `-=`) are English. Chinese, Traditional Chinese or
+  Japanese keywords/aliases are rejected by the compiler. Decompiled `.pseudo` is always English.
+- **UI copy stays four-language** (`en`, `ja`, `zh-Hans`, `zh-Hant`). It is the runtime default
+  language for interface text, and `--lang` / `opts.lang` / MCP `lang` select the **message language**
+  of diagnostics only (error text is translated via `translateMessage(lang, text)`), never the pseudocode language.
+- Menu labels are English: `touching("edge")`, `item of list("last", xs)`, `stop("all")`, etc.
+- Variable assignment is `name = expr` (or `+=` / `-=`); Python-style convenience auto-declares a
+  variable on first assignment, or declare explicitly with `global` / `var` / `private` / `list`.
 
 ### Example naming
 
-Every example file is named **`<english-name>-<lang>.pseudo`**. No language gets
-a bare name:
-
-| File | Language |
-|:--|:--|
-| `examples/hello-en.pseudo` | English |
-| `examples/hello-zh-Hans.pseudo` | 简体中文 |
-| `examples/hello-zh-Hant.pseudo` | 繁體中文 |
-| `examples/hello-ja.pseudo` | 日本語 |
-| `examples/snake-en.pseudo` | English |
-| `examples/snake-zh-Hans.pseudo` | 简体中文 |
-
-`zh-Hans` / `zh-Hant` / `en` / `ja` are exactly the codes in `LANGS`. The
-**Examples** button loads the variant matching the current UI language and falls
-back to English if that variant does not exist. The `Load example` menu lists
-every file by name and loads the one you click.
-
-Programs that only exist in one language carry that language's suffix and
-nothing else — e.g. `pen-zh-Hans.pseudo`.
+Examples are English-only files named **`<english-name>-en.pseudo`**, in `examples/` (and one level
+down for games that carry their own `assets/` folder). The **Load example** button always loads
+`hello-en.pseudo`, and the **Load example** menu lists every `.pseudo` under `examples/` by its leading `#` comment.
 
 ## Examples
 
 | File | What it demonstrates |
 |:--|:--|
-| `hello-en.pseudo` / `hello-zh-Hans.pseudo` / `hello-zh-Hant.pseudo` / `hello-ja.pseudo` | The same bouncing-ball program in four languages. Global and private variables, a list, a custom block, broadcasts, clones, hats. Each compiles to exactly **50 blocks** — the four variants are asserted to be structurally identical. |
-| `snake-en.pseudo` / `snake-zh-Hans.pseudo` | A playable snake game: 17×11 grid, arrow keys / WASD, grows when it eats, ends on a wall or on itself. The body is drawn with a **clone pool**, not the pen stamp (the pen layer is a bitmap and `stamp` would rasterise the SVG costumes). Both variants compile to **205 blocks** and are asserted to be isomorphic. |
-| `pen-zh-Hans.pseudo` | Pen extension plus the Stretch extension: a Fibonacci spiral, then stretching. |
-| `lists-zh-Hans.pseudo` | List index dropdowns (`last` / `random` / `all`), list contents, iteration, lookup. |
-| `menus-zh-Hans.pseudo` | Static dropdowns (layer, time, maths, keys) and runtime-populated menus (point towards, go to). |
-| `media-zh-Hans.pseudo` | Importing real costumes, backdrops and sounds from `examples/assets/`. |
-| `advanced-zh-Hans.pseudo` | TurboWarp / Stretch blocks: camera and scene alignment, rotation style, stretch, counter, for-each, while, run-without-refresh, list show/hide. |
-| `scale-zh-Hans.pseudo` | Music extension, a custom block with a parameter, and a list. |
-
-Menu labels come from each file's first `#` comment, so adding an example needs
-no menu edit.
+| `hello-en.pseudo` | Bouncing-ball program: global/private variables, a list, a custom block, broadcasts, clones, hats (~50 blocks). |
+| `snake-en.pseudo` | A playable snake game: grid movement, keyboard input, grows on food, ends on wall/self, clone pool for the body. |
+| `pen-en.pseudo` | Pen extension plus Stretch: a Fibonacci spiral, then stretching. |
+| `lists-en.pseudo` | List index dropdowns (`last` / `random` / `all`), list contents, iteration, lookup. |
+| `menus-en.pseudo` | Static dropdowns (layer, time, maths, keys) and runtime-populated menus (point towards, go to). |
+| `media-en.pseudo` | Importing real costumes, backdrops and sounds from `examples/assets/`. |
+| `advanced-en.pseudo` | TurboWarp / Stretch blocks: camera, scene alignment, rotation style, stretch, counter, for-each, while, warp. |
+| `scale-en.pseudo` | Music extension, a custom block with a parameter, and a list. |
+| `tetris-en.pseudo` | Tetris: custom blocks, lists, clones, broadcast choreography. |
+| `asteroids/asteroids-en.pseudo` | Asteroids game with its own assets folder. |
+| `bomberman/bomberman-en.pseudo` | Bomberman game with its own assets folder. |
 
 ## Pseudocode in one screen
 
@@ -107,27 +90,31 @@ sprite ball:
   # var = shared variable (lives on the stage); private = only this sprite sees it
   var height = 180
   var speed = 0
-  private lastHeight
+  private lastHeight = 0
   list trail
-  # real asset, path relative to this file; prefer SVG, bitmaps get re-encoded
   costume "assets/head.svg"
   def step(gravity: num):
-    speed = speed + gravity
-  # warp = no screen refresh while running; required for bulk clones / rebuilding lists
-  def buildPool warp:
-    repeat (20):
+    speed += gravity
+    height -= speed
+    if height < 0:
+      height = 0 - height
+      speed = 0
+    else:
+      pass
+    add to list(height, trail)
+  def buildPool(n: num) warp:
+    repeat (n):
       create clone myself
   when green flag clicked:
     forever:
       step(1)
-      if (touching("edge")):
+      if (touching("edge") and True):
         turn right(180)
   when key pressed("space"):
     create clone myself
   when I receive("end"):
     say(join("landed ", timer))
 stage:
-  # backdrop on the stage, costume on sprites
   backdrop "assets/field.svg"
   when green flag clicked:
     show variable(score)
@@ -135,20 +122,15 @@ stage:
 
 Rules that bite:
 
-- Indentation decides block nesting. Hats and C-blocks end with `:`.
-- Assign with `=` or `←` — `<-` is **not** an operator.
-- `#` comments must occupy a **whole line**. There are no trailing comments, because
-  `#` also starts a colour literal (`set pen color to("#ff8800")`).
-- Dropdown arguments go in **quotes** — `touching("edge")`, `item of list("last", xs)`,
-  `stop("all")`. A bare word only works when it is neither a variable nor a block alias.
-- Custom block and variable names are **single tokens** — use `placeFood`, not `place food`.
-- A custom block that does dozens of things in one go (bulk clones, rebuilding a list)
-  needs `warp`; one that contains `wait` must **never** use it.
-- Prefer **clone pools over `stamp`** for anything repeated: the pen layer is a bitmap.
+- Indentation decides block nesting. Hats and C-blocks end with `:`. `if cond:`, `elif cond:`, `else:` work Python-style.
+- Assign with `=` or `+=` / `-=` (or `←` if you like, though `=` is preferred). `<-` is **not** an operator.
+- `#` (and `//`) comments can be inline; `#` inside a quoted string survives.
+- Dropdown arguments go in **quotes** — `touching("edge")`, `item of list("last", xs)`, `stop("all")`.
+- Wrap compound boolean expressions in parentheses when nesting `and`/`or`/`not` inside `if (...):` — write `if (a == 1 and not loud):`.
+- Multi-word English reporter aliases such as `days since 2000` or `x position` work bare or with `()` in expressions.
+- Custom block names are single tokens — use `placeFood`, not `place food`. Parameter types: `num`, `str`, `bool`.
+- Use `warp` for custom blocks doing heavy non-visual work (bulk clones, rebuilding lists), never with `wait`.
 - Prefer **SVG** assets; Scratch re-encodes bitmaps and loses quality.
-
-The sample above compiles as written (the *Aliases* panel in the app has the full
-reference for all four languages, generated from the same tables the compiler reads).
 
 ## Commands
 
@@ -157,8 +139,9 @@ reference for all four languages, generated from the same tables the compiler re
 | `npm run start` | Electron desktop app. |
 | `npm run compile -- <in.pseudo> -o <out.sb3>` | CLI compile. Options: `--json`, `--parse-check`, `--no-validate`, `--base-dir dir`, `--lang zh-Hans\|zh-Hant\|en\|ja`. Pass a `.sb3` input to decompile back to `.pseudo` (`--no-media` skips media export). |
 | `npm run mcp` / `npm run mcp:selftest` | Run the MCP stdio server / run its standalone smoke check (see [docs/mcp.md](docs/mcp.md)). |
-| `npm test` | 68 tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution, i18n equivalence. |
+| `npm test` | English-only pseudocode + MCP unit tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution. |
 | `npm run check-catalog` | Verifies the block metadata against the `scratch-blocks` / `scratch-vm` sources in `.ref/`. |
+| `node scripts/check-mcp-catalog.mjs` | Extra catalog/MCP checks: tool schemas, `op` <-> `get_block` round-trip, `hat:true`, English-only menus and aliases. |
 | `npm run smoke` | 52 end-to-end assertions in a real Electron window (needs a desktop session). |
 | `npm run extract-catalog` / `extract-extensions` | Regenerate `src/core/generated-*.json` from `.ref/`. |
 | `npm run demo-assets` | Regenerate `examples/assets/` (no downloads needed). |

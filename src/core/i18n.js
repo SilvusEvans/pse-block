@@ -196,7 +196,7 @@ const UI = {
   'cli.usage': {
     'zh-Hans': '用法: node src/cli.js <输入.pseudo> [-o 输出.sb3] [--json] [--parse-check] [--no-validate] [--base-dir 目录] [--lang zh-Hans|zh-Hant|en|ja]\n      输入换成 .sb3 则反向工作：反解成伪代码（-o 输出.pseudo），素材默认写到输出目录的 assets/',
     'zh-Hant': '用法: node src/cli.js <輸入.pseudo> [-o 輸出.sb3] [--json] [--parse-check] [--no-validate] [--base-dir 目錄] [--lang zh-Hans|zh-Hant|en|ja]\n      輸入改為 .sb3 則反向工作：反解成偽代碼（-o 輸出.pseudo），素材預設寫到輸出目錄的 assets/',
-    en: 'Usage: node src/cli.js <input.pseudo> [-o out.sb3] [--json] [--parse-check] [--no-validate] [--base-dir dir] [--lang zh-Hans|zh-Hant|en|ja]\n      Give a .sb3 instead to decompile it back to pseudocode (-o out.pseudo); media is written to assets/ next to the output',
+    en: 'Usage (pseudocode is English-only; --lang = message language): node src/cli.js <input.pseudo> [-o out.sb3] [--json] [--parse-check] [--no-validate] [--base-dir dir] [--lang zh-Hans|zh-Hant|en|ja]\n      Give a .sb3 instead to decompile it back to pseudocode (-o out.pseudo); media is written to assets/ next to the output',
     ja: '使い方: node src/cli.js <入力.pseudo> [-o 出力.sb3] [--json] [--parse-check] [--no-validate] [--base-dir フォルダー] [--lang zh-Hans|zh-Hant|en|ja]\n      .sb3 を指定すると逆方向に動作し、擬似コードへ逆変換します（-o 出力.pseudo、素材は出力先の assets/ に書き出し）'
   },
   'cli.decompileSummary': {'zh-Hans': '  反解 {} 块积木 · {} 个角色 · 监视器 {} 个', 'zh-Hant': '  反解 {} 塊積木 · {} 個角色 · 監視器 {} 個', en: '  Decompiled {} blocks · {} targets · {} monitors', ja: '  {} ブロックを逆変換 · ターゲット {} 個 · モニター {} 個'},
@@ -226,174 +226,10 @@ const UI = {
 
 // Syntax cheat sheet (a whole example per language)
 const SYNTAX = {
-  'zh-Hans': `# 注释
-全局 分数 = 0
-角色 球:
-  # 共享变量（存于舞台）
-  变量 高度 = 180
-  变量 速度 = 0
-  # 仅本角色可见
-  私有 上一高度
-  列表 轨迹
-  # 真实素材，路径相对本文件；素材优先 SVG，位图会被压画质
-  造型 "assets/cat.svg"
-  声音 "assets/meow.wav"
-  # 本体属性：反解 .sb3 时会自动写出；不写就用 Scratch 的默认值
-  初始坐标 (120, 40)
-  初始旋转 "不可旋转"
-  可拖拽
-  定义 推进一步(重力: 数):
-    速度 ← 速度 + 重力
-  # 不刷新 = 运行时不刷新屏幕；批量建克隆/重建列表必须开
-  定义 建克隆池 不刷新:
-    重复 (20):
-      克隆自己
-  绿旗:
-    重复 永远:
-      推进一步(1)
-      如果 (碰到("边缘")):
-        右转(180)
-  当按键("空格"):
-    克隆自己
-  当收到("结束"):
-    说(连接("落地 ", 计时器))
-    # 画笔扩展：落笔/抬笔/图章/画笔大小设为…
-    清空画笔()
-    # Stretch 扩展：纵向拉伸/拉伸设为…
-    横向拉伸设为(150)
-    # 音乐扩展：击鼓(小军鼓, 1)/乐器设为(钢琴)/休止(1)…
-    播放音符(60, 0.5)
-舞台:
-  # 舞台用 背景，角色用 造型
-  背景 "assets/bg.png"
-  绿旗:
-    显示变量(分数)`,
-  'zh-Hant': `# 註解
-全域 分數 = 0
-角色 球:
-  # 共用變數（存於舞台）
-  變數 高度 = 180
-  變數 速度 = 0
-  # 僅本角色可見
-  私有 上一高度
-  清單 軌跡
-  # 真實素材，路徑相對於本檔；素材優先 SVG，點陣圖會被壓畫質
-  造型 "assets/cat.svg"
-  聲音 "assets/meow.wav"
-  # 本體屬性：反解 .sb3 時會自動寫出；不寫就用 Scratch 的預設值
-  初始座標 (120, 40)
-  初始旋轉 "不可旋轉"
-  可拖曳
-  定義 推進一步(重力: 數):
-    速度 ← 速度 + 重力
-  # 不刷新 = 執行時不重繪畫面；批次建複製體/重建清單必須開
-  定義 建複製池 不刷新:
-    重複 (20):
-      複製自己
-  綠旗:
-    重複 永遠:
-      推進一步(1)
-      如果 (碰到("邊緣")):
-        右轉(180)
-  當按鍵("空格"):
-    複製自己
-  當收到("結束"):
-    說(連接("落地 ", 計時器))
-    # 畫筆擴充：落筆/抬筆/圖章/畫筆大小設為…
-    清空畫筆()
-    # Stretch 擴充：縱向拉伸/拉伸設為…
-    橫向拉伸設為(150)
-    # 音樂擴充：擊鼓(小軍鼓, 1)/樂器設為(鋼琴)/休止(1)…
-    播放音符(60, 0.5)
-舞台:
-  # 舞台用 背景，角色用 造型
-  背景 "assets/bg.png"
-  綠旗:
-    顯示變數(分數)`,
-  en: `# comment
-global score = 0
-sprite ball:
-  # shared variable (lives on the stage)
-  var height = 180
-  var speed = 0
-  # visible only inside this sprite
-  private lastHeight
-  list trail
-  # real asset, path relative to this file; prefer SVG, bitmaps get re-encoded
-  costume "assets/cat.svg"
-  sound "assets/meow.wav"
-  # body attributes: decompiling a .sb3 writes them back automatically; omit for Scratch's defaults
-  initial position (120, 40)
-  initial rotation style "don't rotate"
-  draggable
-  def step(gravity: num):
-    speed = speed + gravity
-  # warp = no screen refresh while running; required for bulk clones / rebuilding lists
-  def buildPool warp:
-    repeat (20):
-      create clone myself
-  when green flag clicked:
-    forever:
-      step(1)
-      if (touching("edge")):
-        turn right(180)
-  when key pressed("space"):
-    create clone myself
-  when I receive("end"):
-    say(join("landed ", timer))
-    # pen extension: pen down / pen up / stamp / set pen size to…
-    erase all()
-    # Stretch extension: set stretch y to / set stretch to…
-    set stretch x to(150)
-    # music extension: play drum(1, 1) / set instrument(1) / rest for(1)…
-    play note(60, 0.5)
-stage:
-  # 背景 on the stage, 造型 on sprites
-  backdrop "assets/bg.png"
-  when green flag clicked:
-    show variable(score)`,
-  ja: `# コメント
-グローバル スコア = 0
-スプライト ボール:
-  # 共有変数（ステージに置かれる）
-  変数 高さ = 180
-  変数 速度 = 0
-  # このスプライトだけが見える
-  プライベート 前の高さ
-  リスト 軌跡
-  # 実素材。パスはこのファイルからの相対；SVG 推奨、ビットマップは再圧縮される
-  コスチューム "assets/cat.svg"
-  音 "assets/meow.wav"
-  # 本体属性：.sb3 を逆変換すると自動で書き出される。省略すれば Scratch の既定値
-  初期位置 (120, 40)
-  初期回転スタイル "回転しない"
-  ドラッグ可
-  定義 一歩進む(重力: 数):
-    速度 ← 速度 + 重力
-  # ワープ = 実行中は画面を更新しない；大量クローン/リスト再構築に必須
-  定義 クローン準備 ワープ:
-    繰り返す (20):
-      自分のクローン
-  緑の旗:
-    ずっと:
-      一歩進む(1)
-      もし (に触れた("端")):
-        右に回す(180)
-  キーが押されたとき("スペース"):
-    自分のクローン
-  メッセージを受け取ったとき("終了"):
-    言う(と結合("着地 ", タイマー))
-    # ペン拡張: ペンを下ろす / ペンを上げる / スタンプ / ペンの太さにする…
-    全部消す()
-    # Stretch 拡張: 縦伸縮にする / 伸縮にする…
-    横伸縮にする(150)
-    # 音楽拡張: ドラムを鳴らす(1, 1) / 楽器にする(1) / 休符(1)…
-    音符を鳴らす(60, 0.5)
-ステージ:
-  # ステージは 背景、スプライトは コスチューム
-  背景 "assets/bg.png"
-  緑の旗:
-    変数を表示する(スコア)`
+  en: "# English Python-style pseudocode (the ONLY pseudocode language)\nglobal score = 0\nglobal message = \"hello\"\n\nsprite ball:\n  # shared variable (lives on the stage) unless written with private\n  var height = 180\n  var speed = 0\n  # sprite-local variable\n  private lastHeight = 0\n  list trail\n  # asset path relative to this .pseudo file\n  costume \"assets/cat.svg\"\n  sound \"assets/meow.wav\"\n  # optional initial attributes\n  initial position (120, 40)\n  initial rotation style \"don't rotate\"\n  draggable\n\n  # Python-style function (custom block); param types: num, str, bool\n  def step(gravity: num):\n    speed += gravity\n    height -= speed\n    if height < 0:\n      height = -height\n      broadcast(\"end\")\n    else:\n      pass\n    add to list(height, trail)\n\n  # warp = run without screen refresh (for bulk clones / list rebuilds)\n  def buildPool(n: num) warp:\n    repeat n:\n      create clone myself\n\n  when green flag clicked:\n    score = 0\n    if score == 0 and True:\n      say(\"start\")\n    forever:\n      step(1)\n      if touching(\"edge\") or not False:\n        turn right(180)\n\n  when key pressed(\"space\"):\n    create clone myself\n  when I receive(\"end\"):\n    say(join(\"landed \", timer))\n\nstage:\n  backdrop \"assets/bg.png\"\n  when green flag clicked:\n    show variable(score)",
+  'zh-Hans': "# English Python-style pseudocode (the ONLY pseudocode language)\nglobal score = 0\nglobal message = \"hello\"\n\nsprite ball:\n  # shared variable (lives on the stage) unless written with private\n  var height = 180\n  var speed = 0\n  # sprite-local variable\n  private lastHeight = 0\n  list trail\n  # asset path relative to this .pseudo file\n  costume \"assets/cat.svg\"\n  sound \"assets/meow.wav\"\n  # optional initial attributes\n  initial position (120, 40)\n  initial rotation style \"don't rotate\"\n  draggable\n\n  # Python-style function (custom block); param types: num, str, bool\n  def step(gravity: num):\n    speed += gravity\n    height -= speed\n    if height < 0:\n      height = -height\n      broadcast(\"end\")\n    else:\n      pass\n    add to list(height, trail)\n\n  # warp = run without screen refresh (for bulk clones / list rebuilds)\n  def buildPool(n: num) warp:\n    repeat n:\n      create clone myself\n\n  when green flag clicked:\n    score = 0\n    if score == 0 and True:\n      say(\"start\")\n    forever:\n      step(1)\n      if touching(\"edge\") or not False:\n        turn right(180)\n\n  when key pressed(\"space\"):\n    create clone myself\n  when I receive(\"end\"):\n    say(join(\"landed \", timer))\n\nstage:\n  backdrop \"assets/bg.png\"\n  when green flag clicked:\n    show variable(score)",
+  'zh-Hant': "# English Python-style pseudocode (the ONLY pseudocode language)\nglobal score = 0\nglobal message = \"hello\"\n\nsprite ball:\n  # shared variable (lives on the stage) unless written with private\n  var height = 180\n  var speed = 0\n  # sprite-local variable\n  private lastHeight = 0\n  list trail\n  # asset path relative to this .pseudo file\n  costume \"assets/cat.svg\"\n  sound \"assets/meow.wav\"\n  # optional initial attributes\n  initial position (120, 40)\n  initial rotation style \"don't rotate\"\n  draggable\n\n  # Python-style function (custom block); param types: num, str, bool\n  def step(gravity: num):\n    speed += gravity\n    height -= speed\n    if height < 0:\n      height = -height\n      broadcast(\"end\")\n    else:\n      pass\n    add to list(height, trail)\n\n  # warp = run without screen refresh (for bulk clones / list rebuilds)\n  def buildPool(n: num) warp:\n    repeat n:\n      create clone myself\n\n  when green flag clicked:\n    score = 0\n    if score == 0 and True:\n      say(\"start\")\n    forever:\n      step(1)\n      if touching(\"edge\") or not False:\n        turn right(180)\n\n  when key pressed(\"space\"):\n    create clone myself\n  when I receive(\"end\"):\n    say(join(\"landed \", timer))\n\nstage:\n  backdrop \"assets/bg.png\"\n  when green flag clicked:\n    show variable(score)",
+  ja: "# English Python-style pseudocode (the ONLY pseudocode language)\nglobal score = 0\nglobal message = \"hello\"\n\nsprite ball:\n  # shared variable (lives on the stage) unless written with private\n  var height = 180\n  var speed = 0\n  # sprite-local variable\n  private lastHeight = 0\n  list trail\n  # asset path relative to this .pseudo file\n  costume \"assets/cat.svg\"\n  sound \"assets/meow.wav\"\n  # optional initial attributes\n  initial position (120, 40)\n  initial rotation style \"don't rotate\"\n  draggable\n\n  # Python-style function (custom block); param types: num, str, bool\n  def step(gravity: num):\n    speed += gravity\n    height -= speed\n    if height < 0:\n      height = -height\n      broadcast(\"end\")\n    else:\n      pass\n    add to list(height, trail)\n\n  # warp = run without screen refresh (for bulk clones / list rebuilds)\n  def buildPool(n: num) warp:\n    repeat n:\n      create clone myself\n\n  when green flag clicked:\n    score = 0\n    if score == 0 and True:\n      say(\"start\")\n    forever:\n      step(1)\n      if touching(\"edge\") or not False:\n        turn right(180)\n\n  when key pressed(\"space\"):\n    create clone myself\n  when I receive(\"end\"):\n    say(join(\"landed \", timer))\n\nstage:\n  backdrop \"assets/bg.png\"\n  when green flag clicked:\n    show variable(score)"
 };
 
 /* ========================= 2) Compiler messages ========================= */

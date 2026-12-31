@@ -1,8 +1,8 @@
 # Media example: import real costumes / backdrops / a sound (paths are relative to this file's directory, i.e. examples/)
 # A costume or sound label is always the asset file's basename, so the wav keeps its own name here.
 sprite meteor:
-  costume "assets/head.svg", "assets/body.svg"
-  sound "assets/音效.wav"
+  costume "assets/star.svg", "assets/ball.png"
+  sound "assets/sound.wav"
   var laps = 0
 
   when green flag clicked:
@@ -13,19 +13,19 @@ sprite meteor:
       next costume
       if (touching("edge")):
         goto xy(pick random(-200, 200), pick random(-140, 140))
-        play sound until done("音效")
+        play sound until done("sound")
         laps = laps + 1
-        switch costume("head")
+        switch costume("star")
 
 sprite spark:
-  costume "assets/body.svg"
+  costume "assets/ball.png"
 
   when start as clone:
     goto xy(0, 0)
-    switch costume("body")
+    switch costume("ball")
 
 stage:
-  backdrop "assets/field.svg", "assets/food.svg"
+  backdrop "assets/stage-bg.png", "assets/field.svg"
 
   when green flag clicked:
     show variable(laps)
@@ -33,5 +33,5 @@ stage:
       wait (2)
       next backdrop
 
-  when backdrop switches("food"):
+  when backdrop switches("field"):
     say("a meteor is coming")

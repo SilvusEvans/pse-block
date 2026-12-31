@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "伪代码 → Scratch .sb3 编译器 with an Electron front end (SilvusEvans); UI + pseudocode in 简体中文 / 繁體中文 / English / 日本語",
+  "description": "English Python-style pseudocode <-> Scratch .sb3 compiler with a four-language Electron UI, CLI and MCP server (SilvusEvans)",
   "main": "electron/main.cjs",
   "bin": {
     "pseudo2sb3": "src/cli.js",
@@ -21,7 +21,8 @@
     "check-catalog": "node scripts/check-catalog.mjs",
     "demo-assets": "node scripts/make-demo-assets.mjs",
     "regen": "npm run extract-catalog && npm run extract-extensions && npm run check-catalog && npm test",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win portable",
+    "check-mcp-catalog": "node scripts/check-mcp-catalog.mjs"
   },
   "dependencies": {
     "jszip": "^3.10.1"

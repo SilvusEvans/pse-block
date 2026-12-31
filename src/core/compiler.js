@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import {OPS, HATS, GEN, EXT, MENU_SHADOW, FIELD_MENUS, INFIX_OPS, EXTENSION_FOR_OPCODE, MONITOR_MODE, matchAlias, aliasCandidates, verifyCatalog} from './catalog.js';
 import {setLang, getLang, formatError, t} from './i18n.js';
-import {KEYWORDS_I18N, menuLabelsFor} from './aliases-i18n.js';
+import {menuLabelsFor} from './aliases-i18n.js';
 
 // Messages are written in Simplified Chinese throughout the compiler (that is the pseudocode
 // language's native tongue and the existing tests' baseline); PsError translates them once at
@@ -23,8 +23,8 @@ const makeVarId = key => md5('vr:' + key).slice(0, 10);
 /* ------------------------------- lexer ------------------------------- */
 
 const PUNCT3 = ['...'];
-const PUNCT2 = ['<=', '>=', '!=', '==', '←', '->', '::'];
-const PUNCT1 = list => `(),.:[]<>+-*/%=<>{}!|&`.includes(list);
+const PUNCT2 = ['<=', '>=', '!=', '==', '+=', '-=', '*=', '/='];
+const PUNCT1 = list => '(),.:[]<>+-*/%=!'.includes(list);
 const WORD = /[\p{L}\p{N}_][\p{L}\p{N}_'.]*/yu;
 
 export function lex(src) {
@@ -53,7 +53,7 @@ export function lex(src) {
     let cut = -1;
     for (let k = col, q = null; k <= p; k++) {
       const ch = raw[k];
-      if (q) { if (ch === q) q = null; continue; }
+      if (q) { if (ch === '\\') { k++; continue; } if (ch === q) q = null; continue; }
       if (ch === '"' || ch === "'") { q = ch; continue; }
       if (ch === '#' || (ch === '/' && raw[k + 1] === '/')) { cut = k; break; }
     }
@@ -69,8 +69,18 @@ export function lex(src) {
         const q = c;
         let j = s + 1;
         let val = '';
-        while (j <= p && raw[j] !== q) { val += raw[j]; j++; }
-        if (j > p) throw new PsError(`字符串引号未闭合`, line);
+        let closed = false;
+        while (j <= p) {
+          if (raw[j] === '\\' && j + 1 <= p) {
+            const nx = raw[j + 1];
+            val += nx === 'n' ? '\n' : nx === 't' ? '\t' : nx === 'r' ? '\r' : nx;
+            j += 2;
+            continue;
+          }
+          if (raw[j] === q) { closed = true; break; }
+          val += raw[j++];
+        }
+        if (!closed) throw new PsError('字符串引号未闭合（字符串需写在同一行）', line);
         toks.push({t: 'str', v: val, line});
         s = j + 1;
         continue;
@@ -148,50 +158,45 @@ const describe = c => c.t === 'eof' ? '文件结尾' : c.t === 'nl' ? '换行'
   : c.t === 'indent' ? '缩进' : c.t === 'dedent' ? '退格' : `"${c.v}"`;
 
 // Structural keywords: Simplified / Traditional / English / Japanese are all usable (additive, same as block aliases).
-const HEAD_ALIASES = new Set(['角色', 'sprite', '舞台', 'stage', ...KEYWORDS_I18N.head]);
-const VAR_ALIASES = new Set(['变量', 'var', '局部', '私有', 'private', ...KEYWORDS_I18N.var]);
-const GLOBAL_ALIASES = new Set(['全局', 'global', ...KEYWORDS_I18N.global]);
-const LIST_ALIASES = new Set(['列表', 'list', ...KEYWORDS_I18N.list]);
-const DEF_ALIASES = new Set(['定义', 'def', ...KEYWORDS_I18N.def]);
-// The 不刷新 (run without screen refresh / warp) modifier: written after the block name (and param list), before the colon.
-const WARP_WORDS = new Set(['不刷新', '不刷新屏幕', '无刷新', 'warp', ...KEYWORDS_I18N.warp]);
-const ELSE_ALIASES = new Set(['否则', 'else', ...KEYWORDS_I18N.else]);
-const RETURNISH = new Set(['返回', 'return', ...KEYWORDS_I18N.returnish]);
+// English-only structural keywords for Python-style pseudocode.
+const HEAD_ALIASES = new Set(['sprite', 'stage']);
+const VAR_ALIASES = new Set(['var']);
+const PRIVATE_ALIASES = new Set(['private']);
+const GLOBAL_ALIASES = new Set(['global']);
+const LIST_ALIASES = new Set(['list']);
+const DEF_ALIASES = new Set(['def']);
 // Target-level directive: 初始隐藏 (initially hidden). It only sets the sprite's saved `visible`
 // flag to false, so the original never shows in the editor, in the packaged player, or in the
 // one frame before the green-flag script's own 隐藏 runs. Not a statement — it never enters the
 // block graph. This is the honest fix for the clone-pool pattern's "the original only builds the
 // pool and never shows itself" (a 隐藏 as the first green-flag block still leaves the original
 // drawn until the flag is pressed).
-const HIDDEN_ALIASES = new Set(['初始隐藏', '开始隐藏', 'initially hidden', 'start hidden', ...KEYWORDS_I18N.hidden]);
+const HIDDEN_ALIASES = new Set(['initially hidden', 'start hidden']);
 // Target-level attribute declarations (2026-10-03): the saved body attributes a .sb3 carries per
 // target. Before these the decompiler could only report them as 结构问题 ("伪代码里没有声明方式"),
 // so a project that opens with a sprite off-centre, hidden behind another costume, or with a
 // non-default rotation style could never round-trip. Like 初始隐藏 they are not statements and
 // never enter the block graph — they only set fields on the target record.
 const ATTR_WORDS = [
-  ['pos', new Set(['初始坐标', 'initial position', ...KEYWORDS_I18N.attrs.pos])],
-  ['size', new Set(['初始大小', 'initial size', ...KEYWORDS_I18N.attrs.size])],
-  ['dir', new Set(['初始朝向', 'initial direction', ...KEYWORDS_I18N.attrs.dir])],
-  ['rot', new Set(['初始旋转', 'initial rotation style', ...KEYWORDS_I18N.attrs.rot])],
-  ['costume', new Set(['起始造型', 'initial costume', ...KEYWORDS_I18N.attrs.costume])],
-  ['volume', new Set(['初始音量', 'initial volume', ...KEYWORDS_I18N.attrs.volume])],
-  ['drag', new Set(['可拖拽', 'draggable', ...KEYWORDS_I18N.attrs.drag])]
+  ['pos', new Set(['initial position'])],
+  ['size', new Set(['initial size'])],
+  ['dir', new Set(['initial direction'])],
+  ['rot', new Set(['initial rotation style'])],
+  ['costume', new Set(['initial costume'])],
+  ['volume', new Set(['initial volume'])],
+  ['drag', new Set(['draggable'])]
 ];
 const ATTR_NAMES = {pos: '初始坐标', size: '初始大小', dir: '初始朝向', rot: '初始旋转', costume: '起始造型', volume: '初始音量', drag: '可拖拽'};
 // The genuinely-local declaration words (everything else is emitted as a stage-shared variable)
-const LOCAL_WORDS = new Set(['局部', '私有', 'private', '區域', 'ローカル', 'プライベート']);
+const LOCAL_WORDS = new Set(['private']);
 // Stage detection: 舞台 / stage / ステージ
-const STAGE_RE = /舞台|ステージ|stage/i;
+const STAGE_RE = /^stage$/i;
 // The change-variable verbs (增加/减少/…) and the 减少 (decrease) side test
-const CHANGE_VERBS = /增加|减少|減少|増やす|増加|減らす|減る|change/;
-const NEG_VERBS = /减少|減少|減らす|減る/;
+const CHANGE_VERBS = /^change$/;
+const NEG_VERBS = /^decrease$/;
 // Asset declarations. They belong at the target level, are not statements, and never enter the block graph.
 const ASSET_ALIASES = new Map([
-  ['造型', 'costume'], ['costume', 'costume'],
-  ['背景', 'backdrop'], ['backdrop', 'backdrop'],
-  ['声音', 'sound'], ['sound', 'sound'],
-  ...Object.entries(KEYWORDS_I18N.assets)
+  ['costume', 'costume'], ['backdrop', 'backdrop'], ['sound', 'sound']
 ]);
 
 function parseProgram(toks) {
@@ -277,15 +282,19 @@ function parseBodyItem(r, target, doc) {
     return null;
   }
   const word = c.v;
-  if (VAR_ALIASES.has(word) || LIST_ALIASES.has(word)) {
+  if (VAR_ALIASES.has(word) || PRIVATE_ALIASES.has(word) || LIST_ALIASES.has(word)) {
     r.next();
     const isList = LIST_ALIASES.has(word);
+    const isPriv = PRIVATE_ALIASES.has(word);
     const items = [];
     do {
       const nm = r.expect('name', undefined, '变量名').v;
       let init = '';
-      if (!isList && (r.eat('punct', '=') || r.eat('punct', '←'))) init = parseExpr(r);
-      items.push({name: nm, init, scope: LOCAL_WORDS.has(word) ? 'local' : 'global-ish', line: c.line, isList});
+      if (!isList && r.eat('punct', '=')) init = parseExpr(r);
+      // Python-like default: a variable declared directly on a sprite body is sprite-local (like Python's local scope);
+      // use global declarations at top level or private on stage for sprite-local.
+      const localScope = isPriv || (target.isStage ? true : false);
+      items.push({name: nm, init, scope: localScope ? 'local' : 'global-ish', line: c.line, isList});
     } while (r.eat('punct', ','));
     for (const it of items) {
       if (isList) target.items.push({t: 'list', ...it});
@@ -318,6 +327,20 @@ function parseBodyItem(r, target, doc) {
     r.skipNl();
     return true;
   }
+  if (word === 'pass') {
+    r.next();
+    r.skipNl();
+    return true;
+  }
+  // Python-style declaration: name = value directly in a sprite/stage body declares a variable (sprite-local on sprites).
+  if (r.t[r.i + 1] && r.t[r.i + 1].t === 'punct' && r.t[r.i + 1].v === '=' && !(r.t[r.i + 2] && r.t[r.i + 2].t === 'punct' && r.t[r.i + 2].v === '=')) {
+    r.next();
+    r.next();
+    const init = parseExpr(r);
+    target.items.push({t: 'var', name: word, init, scope: target.isStage ? 'global-ish' : 'local', line: c.line});
+    r.skipNl();
+    return true;
+  }
   const attr = matchAttr(r);
   if (attr) {
     parseAttrDecl(r, target, attr, c.line);
@@ -335,7 +358,7 @@ function parseBodyItem(r, target, doc) {
           let ptype = 'num';
           if (r.eat('punct', ':')) {
             const tn = r.expect('name', undefined, '参数类型').v;
-            ptype = /布尔|bool/i.test(tn) ? 'bool' : /文本|str|text/i.test(tn) ? 'str' : 'num';
+            ptype = /^(bool|boolean)$/i.test(tn) ? 'bool' : /^(str|text)$/i.test(tn) ? 'str' : 'num';
           }
           params.push({name: pn, type: ptype});
         } while (r.eat('punct', ','));
@@ -346,7 +369,7 @@ function parseBodyItem(r, target, doc) {
     // and no yield in between. Batch-stamp and list-rebuild operations — the ones that either
     // finish entirely or look broken — must enable it.
     let warp = false;
-    if (r.is('name') && WARP_WORDS.has(r.cur.v)) {
+    if (r.is('name') && r.cur.v === 'warp') {
       warp = true;
       r.next();
     }
@@ -547,8 +570,7 @@ function menuValue(menuKind, raw, slotName, line) {
 // editor's costume list (and written back by the decompiler as `costume "assets/<name>.png"`),
 // so an English project must not come back with 造型1. zh-Hant reads the same glyphs; ja keeps
 // the Simplified default, exactly like the structural keywords routed through aliasFor.
-export const placeholderCostume = (isStage, lang) =>
-  isStage ? 'backdrop1' : (lang === 'en' ? 'costume1' : '造型1');
+export const placeholderCostume = isStage => (isStage ? 'backdrop1' : 'costume1');
 
 function parseBlock(r, ctx) {
   r.expect('nl', undefined, '换行');
@@ -566,10 +588,25 @@ function parseBlock(r, ctx) {
   return list;
 }
 
-const ELSE_OR_END = t => t.t === 'name' && ELSE_ALIASES.has(t.v);
+const ELSE_OR_END = t => t.t === 'name' && t.v === 'else';
 
 function parseStmt(r, ctx) {
   const c = r.cur;
+  if (c.t === 'name' && (c.v === 'var' || c.v === 'private' || c.v === 'list')) {
+    const isList = c.v === 'list';
+    const isPriv = c.v === 'private';
+    r.next();
+    const nm = r.expect('name', undefined, '变量名').v;
+    let init = null;
+    if (!isList && r.eat('punct', '=')) init = parseExpr(r);
+    r.skipNl();
+    return isList ? {t: 'listdecl', name: nm, scope: 'local', line: c.line} : {t: 'vardecl', name: nm, init, isGlobal: !isPriv && ctx && ctx.inStage, line: c.line};
+  }
+  if (c.t === 'name' && c.v === 'pass') {
+    r.next();
+    r.skipNl();
+    return {t: 'pass', line: c.line};
+  }
   if (c.t !== 'name') {
     throw new PsError(`语句应以名称开始，实际是 ${describe(c)}`, c.line);
   }
@@ -595,58 +632,79 @@ function parseStmt(r, ctx) {
     return null;
   };
 
-  // assignment:  NAME (←|=) expr
+  // Python-style assignment: NAME = expr, or augmented NAME += expr / -= expr / *= expr / /= expr
   const n1 = r.t[r.i + 1];
   const n2 = r.t[r.i + 2];
-  if (n1 && n1.t === 'punct' && (n1.v === '←' || (n1.v === '=' && !(n2 && n2.t === 'punct' && n2.v === '=')))) {
+  if (n1 && n1.t === 'punct' && (n1.v === '=' || n1.v === '+=' || n1.v === '-=' || n1.v === '*=' || n1.v === '/=') && !(n2 && n2.t === 'punct' && n2.v === '=')) {
     const name = r.next().v;
-    r.next();
-    const value = parseExpr(r);
+    const assignOp = r.next().v;
+    const rhs = parseExpr(r);
+    const value = assignOp === '=' ? rhs : {t: 'binop', op: assignOp[0], left: {t: 'ident', v: name, line: startLine}, right: rhs, line: startLine};
     return {t: 'setvar', name, value, line: startLine};
   }
   if (r.t[r.i + 1] && r.t[r.i + 1].t === 'name' && CHANGE_VERBS.test(r.t[r.i + 1].v)) {
     const name = r.next().v;
     const op = r.next().v;
-    if (r.t[r.i] && r.t[r.i].t === 'name' && /^(by|按|だけ|ずつ)$/i.test(r.t[r.i].v)) r.next();
+    if (r.t[r.i] && r.t[r.i].t === 'name' && r.cur.v === 'by') r.next();
     const value = parseExpr(r);
     return {t: 'changevar', name, value, negative: NEG_VERBS.test(op), line: startLine};
   }
+  // Bare Python-like variable change: change score by 1  ->  handled by data_changevariableby alias too
 
   // c-blocks and simple statements via alias table
   const cb = tryAlias('c');
   if (cb) {
     const spec = cb.spec;
-    const args = parseArgList(r, spec);
+    const args = parseCBlockArgs(r, spec);
     r.expect('punct', ':', ':');
-    const body = parseBlock(r, ctx);
+    let body = parseBlock(r, ctx);
     let body2 = null;
-    const saveI = r.i;
-    r.skipNl();
-    if (ELSE_OR_END(r.cur)) {
-      r.next();
-      r.expect('punct', ':', ':');
-      body2 = parseBlock(r, ctx);
-    } else {
+    let tailIf = null;
+    for (;;) {
+      const saveI = r.i;
+      r.skipNl();
+      if (r.is('name') && r.cur.v === 'elif' && (spec.op || cb.key) === 'control_if') {
+        r.next();
+        const elifArgs = parseCBlockArgs(r, spec);
+        r.expect('punct', ':', ':');
+        const elifBody = parseBlock(r, ctx);
+        const nested = {t: 'cblock', op: 'control_if_else', spec: {...OPS.control_if_else, op: 'control_if_else'}, args: elifArgs, body: elifBody.length ? elifBody : [passMarker(startLine)], body2: null, line: r.cur.line};
+        if (!body2) { body2 = [nested]; tailIf = nested; }
+        else { tailIf.body2 = [nested]; tailIf = nested; }
+        continue;
+      }
+      if (ELSE_OR_END(r.cur)) {
+        r.next();
+        r.expect('punct', ':', ':');
+        const eb = parseBlock(r, ctx);
+        const filled = eb.length ? eb : [passMarker(startLine)];
+        if (tailIf) tailIf.body2 = filled;
+        else body2 = filled;
+        continue;
+      }
       r.i = saveI;
+      break;
     }
-    const op = body2 ? 'control_if_else' : (spec.op || cb.key);
-    return {t: 'cblock', op, spec: OPS[op] ? {...OPS[op], op} : spec, args, body, body2, line: startLine, forever: /永远|永遠|ずっと/.test(cb.alias)};
+    if (!body.length) body = [passMarker(startLine)];
+    const isIf = (spec.op || cb.key) === 'control_if';
+    const op = body2 ? (isIf ? 'control_if_else' : (spec.op || cb.key)) : (spec.op || cb.key);
+    const realSpec = OPS[op] ? {...OPS[op], op} : spec;
+    if (body2 && !isIf && op !== 'control_if_else') {
+      // Non-if C block followed by else shouldn't merge bodies as if-else; only control_if uses body2.
+      throw new PsError('else 只能跟在 if 后面', startLine);
+    }
+    const isForever = op === 'control_forever' || cb.key === 'control_forever' || cb.alias === 'forever';
+    return {t: 'cblock', op, spec: realSpec, args, body, body2, line: startLine, forever: isForever};
   }
 
   const st = tryAlias('stmt');
-  if (st && !(r.is('punct', '←') || r.is('punct', '='))) {
+  if (st && !(r.is('punct') && r.cur.v === '=')) {
     const spec = st.spec;
+    let args;
     if (r.is('punct', '(')) {
-      const args = parseArgList(r, spec);
-      return {t: 'stmt', op: spec.op || st.key, spec, args, line: startLine};
-    }
-    if ((spec.params || []).length === 0) return {t: 'stmt', op: spec.op || st.key, spec, args: [], line: startLine};
-    if (spec.defaultArgs) return {t: 'stmt', op: spec.op || st.key, spec, args: spec.defaultArgs.slice(), line: startLine};
-    // statement with a menu/field argument written without parens: 显示变量 高度 (show variable height)
-    const args = [];
-    for (const p of spec.params || []) {
-      if (r.is('name')) args.push({t: 'name', v: r.next().v});
-      else if (r.is('str')) args.push({t: 'name', v: r.next().v});
+      args = parseArgList(r, spec);
+    } else {
+      args = parseBareArgs(r, spec);
     }
     return {t: 'stmt', op: spec.op || st.key, spec, args, line: startLine};
   }
@@ -670,10 +728,67 @@ function parseStmt(r, ctx) {
   return null;
 }
 
+// Parse Python-style arguments without outer parentheses: stop at ':' for c-blocks, or end of line (nl/dedent/eof).
+// Field/menu slots accept bare identifiers or quoted strings; value slots parse full expressions.
+function parseCBlockArgs(r, spec) {
+  if (r.is('punct', '(')) {
+    const args = parseArgList(r, spec);
+    if (args.length !== (spec.params || []).length) throw new PsError('参数个数不匹配', r.cur.line);
+    return args;
+  }
+  if (r.is('punct', ':')) return (spec.params || []).map(() => ({t: 'num', v: 0}));
+  const params = spec.params || [];
+  const out = [];
+  for (let i = 0; i < params.length; i++) {
+    if (r.is('punct', ':') || r.is('nl') || r.is('dedent') || r.is('eof')) break;
+    out.push(parseOneParam(r, params[i]));
+    if (!r.eat('punct', ',')) {
+      // Without commas, next param starts if not at ':' — expressions naturally consume their operands, so only break on ':'
+      if (!r.is('punct', ':')) continue;
+      break;
+    }
+  }
+  while (out.length < params.length) out.push({t: 'num', v: 0});
+  return out;
+}
+
+function parseBareArgs(r, spec) {
+  const params = spec.params || [];
+  if (!params.length) return [];
+  const args = [];
+  for (let i = 0; i < params.length; i++) {
+    if (r.is('nl') || r.is('dedent') || r.is('eof')) break;
+    args.push(parseOneParam(r, params[i]));
+    if (i + 1 < params.length) r.eat('punct', ',');
+  }
+  if (args.length < params.length && !spec.defaultArgs) {
+    throw new PsError((spec.en && spec.en[0] || spec.op) + ' 缺少参数（需要 ' + params.length + ' 个，给了 ' + args.length + ' 个）', r.cur.line);
+  }
+  return args.length ? args : (spec.defaultArgs || []);
+}
+
+function parseOneParam(r, param) {
+  const ptype = String((param && param[1]) || '');
+  const isField = param && String(param[0] || '').startsWith('@');
+  const quotedMenu = ptype.startsWith('menu:') && MENU_SHADOW[ptype.slice(5)] && MENU_SHADOW[ptype.slice(5)].quoted;
+  if (isField || (ptype.startsWith('menu:') && !quotedMenu)) {
+    if (r.is('name')) {
+      // A multi-word menu value? Try reading up to comma / next param boundary is tricky; keep single word unless quoted.
+      return {t: 'name', v: r.next().v};
+    }
+    if (r.is('str')) return {t: 'name', v: r.next().v};
+  }
+  const a = parseExpr(r);
+  if (isField && a.t === 'str' && !(quotedMenu)) return {t: 'name', v: a.v};
+  if (isField && a.t === 'str') return a; // quoted menu (costume/sound/broadcast) accepts str via nameOf
+  if (isField && a.t === 'ident') return {t: 'name', v: a.v};
+  return a;
+}
+
 function parseArgList(r, spec) {
   if (!r.is('punct', '(')) {
     if (spec.infix) return [];
-    // allow "重复 永远" style without parens: no args
+    // allow "repeat" without parens: no args
     return [];
   }
   r.next();
@@ -689,35 +804,46 @@ function parseArgList(r, spec) {
 
 /* --------------------------- expression parser --------------------------- */
 
-// 与/或 (and/or): Simplified 与·或, Traditional 與·或, English and·or, Japanese かつ·または
-const KW_INFIX = {'与': 'and', '與': 'and', 'かつ': 'and', and: 'and', '或': 'or', 'または': 'or', or: 'or'};
+
 
 function parseExpr(r) {
   return parseOr(r);
 }
 function parseOr(r) {
   let left = parseAnd(r);
-  // The name forms of and/or are already consumed in parseAnd; only `|` is left here.
-  while (r.is('punct', '|')) {
+  while (r.is('name') && r.cur.v === 'or') {
     r.next();
-    left = {t: 'binop', op: '或', left, right: parseAnd(r)};
+    left = {t: 'binop', op: 'or', left, right: parseAnd(r), line: r.cur.line};
   }
   return left;
 }
 function parseAnd(r) {
   let left = parseCmp(r);
-  while (r.is('name') && KW_INFIX[r.cur.v]) {
-    const op = KW_INFIX[r.next().v] === 'or' ? '或' : '与';
-    left = {t: 'binop', op, left, right: parseCmp(r)};
+  while (r.is('name') && r.cur.v === 'and') {
+    r.next();
+    left = {t: 'binop', op: 'and', left, right: parseCmp(r), line: r.cur.line};
   }
   return left;
 }
 function parseCmp(r) {
   let left = parseAdd(r);
-  if (r.is('punct') && ['<', '>', '=', '==', '!=', '<=', '>='].includes(r.cur.v)) {
-    const op = r.next().v;
-    left = {t: 'binop', op, left, right: parseAdd(r)};
-    if (r.is('punct') && ['<', '>', '='].includes(r.cur.v)) throw new PsError(`不支持连续比较`, r.cur.line);
+  for (;;) {
+    if (r.is('name') && r.cur.v === 'in') {
+      r.next();
+      const right = parseAdd(r);
+      left = {t: 'rep', name: 'contains', key: 'operator_contains', spec: OPS.operator_contains, args: [left, right], line: r.cur.line};
+      continue;
+    }
+    if (r.is('punct') && ['<', '>', '=', '==', '!=', '<=', '>='].includes(r.cur.v)) {
+      const rawOp = r.next().v;
+      const op = rawOp === '=' ? '==' : rawOp;
+      left = {t: 'binop', op, left, right: parseAdd(r), line: r.cur.line};
+      if ((r.is('punct') && ['<', '>', '=', '==', '!=', '<=', '>='].includes(r.cur.v)) || (r.is('name') && r.cur.v === 'in')) {
+        throw new PsError('不支持链式比较，请用 and 连接两个比较', r.cur.line);
+      }
+      continue;
+    }
+    break;
   }
   return left;
 }
@@ -738,7 +864,7 @@ function parseMul(r) {
   return left;
 }
 function parseUnary(r) {
-  if (r.is('name') && /非|not|否定|ではない/.test(r.cur.v)) {
+  if (r.is('name') && r.cur.v === 'not') {
     r.next();
     return {t: 'not', operand: parseUnary(r)};
   }
@@ -751,11 +877,7 @@ function parseUnary(r) {
   return parsePrimary(r);
 }
 
-const NO_ARG_REPORTERS = new Set([
-  '计时器', 'timer', '答案', 'answer', '鼠标按下', '大小', 'size', '方向', 'x坐标', 'y坐标', '鼠标x', '鼠标y',
-  '計時器', '滑鼠按下', '滑鼠x', '滑鼠y', 'x座標', 'y座標',
-  'タイマー', '答え', 'マウスが押された', '大きさ', '向き', 'マウスのx座標', 'マウスのy座標'
-]);
+const NO_ARG_REPORTERS = new Set(['timer', 'answer', 'mouse down', 'size', 'direction', 'x position', 'y position', 'mouse x', 'mouse y', 'loudness', 'username', 'volume', 'counter', 'tempo']);
 
 // Longest-alias match from the current position; mergeNum allows the first word to be a digit
 // glued to a word (e.g. 2000年以来的天数 / days since 2000). On a failed match the read position
@@ -774,6 +896,12 @@ function tryReporter(r, mergeNum) {
       if (k === 0 && mergeNum && a && a.t === 'num' && b && b.t === 'name') {
         slice.push(String(a.v) + b.v); j += 2; continue;
       }
+      // Trailing numeric word of an English alias such as `days since 2000` (2000 lexes as num).
+      const prev = r.t[j - 1];
+      if (mergeNum && a && a.t === 'num' && slice.length >= 1) {
+        slice.push(' ' + String(a.v)); j++; continue;
+      }
+      void prev;
       ok = false; break;
     }
     if (!ok) continue;
@@ -817,7 +945,9 @@ function parsePrimary(r) {
     return e;
   }
   if (c.t === 'name') {
-    const rep = tryReporter(r, false);
+    if (c.v === 'True' || c.v === 'true') { r.next(); return {t: 'bool', v: true, line: c.line}; }
+    if (c.v === 'False' || c.v === 'false') { r.next(); return {t: 'bool', v: false, line: c.line}; }
+    const rep = tryReporter(r, true);
     if (rep) return rep;
     r.next();
     return {t: 'ident', v: c.v, line: c.line};
@@ -1047,7 +1177,7 @@ class Compiler {
 
   // Once per opcode: a block used inside a loop is still one dead block, not N.
   warnNoOp(spec, line) {
-    const name = spec.zh[0];
+    const name = (spec.en && spec.en[0]) || spec.zh[0] || spec.op;
     if (this.noOpWarned.has(name)) return;
     this.noOpWarned.add(name);
     this.warnings.push(new PsError(`"${name}" 是 Scratch 2 遗留的空操作积木：块会正常导出，运行时什么都不做`, line).message);
@@ -1194,9 +1324,44 @@ class Compiler {
     const line = it.line || 0;
     const proc = scope && scope.proc || null;
     switch (it.t) {
+      case 'vardecl': {
+        const isGlobal = !!it.isGlobal;
+        this.declareVar(tb, it.name, null, isGlobal, line);
+        const owner = isGlobal ? this.builders[0] : tb;
+        const v = owner.variables[it.name];
+        if (!it.init) return {t: 'pass_emit'} && (() => {
+          const wid = tb.addBlock('control_wait', {inputs: {DURATION: [1, [PRIMITIVE.num, 0]]}, key: 'var' + line + '_' + (this.passSeq = (this.passSeq || 0) + 1), line});
+          return this.linkChildren(tb, wid, tb.blocks[wid].inputs);
+        })();
+        const valPayload = this.emitSlot(tb, ['VALUE', 'any'], it.init, proc, line);
+        const id = tb.addBlock('data_setvariableto', {
+          fields: {VARIABLE: [v[1], v[0]]},
+          inputs: {VALUE: valPayload},
+          key: 'varinit' + line + '_' + it.name, line
+        });
+        return this.linkChildren(tb, id, tb.blocks[id].inputs);
+      }
+      case 'listdecl': {
+        this.declareList(tb, it.name, true);
+        const wid = tb.addBlock('control_wait', {inputs: {DURATION: [1, [PRIMITIVE.num, 0]]}, key: 'ldecl' + line + '_' + it.name, line});
+        return this.linkChildren(tb, wid, tb.blocks[wid].inputs);
+      }
+      case 'pass': {
+        // Python pass: a harmless 0-second wait keeps the Scratch script chain well-formed.
+        const id = tb.addBlock('control_wait', {inputs: {DURATION: [1, [PRIMITIVE.num, 0]]}, key: 'pass' + line + '_' + (this.passSeq = (this.passSeq || 0) + 1), line});
+        return this.linkChildren(tb, id, tb.blocks[id].inputs);
+      }
       case 'setvar': {
-        const v = this.resolveVar(it.name);
-        if (!v) throw new PsError(`未声明的变量 "${it.name}"`, line);
+        let v = this.resolveVar(it.name);
+        if (!v) {
+          // Python-like convenience: assigning an undeclared name declares a variable.
+          // Sprite scripts get a sprite-local variable; the stage gets a global one.
+          const tbTarget = tb;
+          const isGlobal = tbTarget.decl.isStage;
+          this.declareVar(tbTarget, it.name, null, isGlobal, line);
+          const owner = isGlobal ? this.builders[0] : tbTarget;
+          v = owner.variables[it.name];
+        }
         if (this.findList(it.name)) throw new PsError(`"${it.name}" 是列表，请用列表积木`, line);
         const id = tb.addBlock('data_setvariableto', {
           fields: {VARIABLE: [v[1], v[0]]},
@@ -1414,6 +1579,13 @@ class Compiler {
   emitExpr(tb, ast, proc, line) {
     switch (ast.t) {
       case 'num': return {payload: [PRIMITIVE.num, ast.v], inferred: 'num'};
+      case 'bool': {
+        const id = tb.addBlock('operator_equals', {
+          inputs: {OPERAND1: [1, [PRIMITIVE.num, 1]], OPERAND2: [1, [PRIMITIVE.num, ast.v ? 1 : 0]]},
+          key: 'bool' + line + (ast.v ? 'T' : 'F'), line
+        });
+        return {payload: id, inferred: 'bool'};
+      }
       case 'str': return {payload: [PRIMITIVE.str, ast.v], inferred: 'str'};
       case 'not': {
         const {payload, inferred} = this.emitExpr(tb, ast.operand, proc, line);

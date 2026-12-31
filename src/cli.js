@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// pseudo2sb3 CLI:  node src/cli.js input.pseudo [-o out.sb3] [--json] [--parse-check] [--lang ja]
+// pseudo2sb3 CLI (pseudocode is English-only; --lang selects diagnostic message language only)
+//                 node src/cli.js input.pseudo [-o out.sb3] [--json] [--parse-check] [--lang zh-Hans]
 //                node src/cli.js project.sb3  [-o out.pseudo] [--no-media]   (反解 / decompile)
 import fs from 'node:fs';
 import path from 'node:path';

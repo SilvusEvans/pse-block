@@ -1,0 +1,453 @@
+# English game example (English-only Python-style pseudocode)
+global score = 0
+global level = 1
+global lines_cleared = 0
+global shape_data = "0000111100000000001000100010001000000000111100000100010001000100000001100110000000000110011000000000011001100000000001100110000000000100111000000100011001000000000001110010000000000010011000100000011011000000010001100010000000000011011000000000010001100010000011000110000000100110010000000000011000110000000000100110010000001000111000000110010001000000000001110001000000000010001001100000001011100000010001000110000000000111010000000000011000100010"
+global piece_type = 1
+global rotation = 0
+global next_type = 1
+global piece_x = 3
+global piece_y = -1
+global collision = 0
+global game_over = 0
+global fall_timer = 0
+global fall_interval = 0.5
+global move_cooldown = 0
+global rotate_cooldown = 0
+global hard_drop_cooldown = 0
+global last_cleared = 0
+global full_flag = 0
+global check_i = 0
+global check_x = 0
+global check_y = 0
+global lock_i = 0
+global lock_x = 0
+global lock_y = 0
+global clear_r = 0
+global clear_c = 0
+global clear_r2 = 0
+global clear_c2 = 0
+
+stage:
+  backdrop "assets/asset_1.svg"
+  list board
+  list shape
+  list digit_weights
+
+sprite game:
+  costume "assets/asset_2.png"
+
+  def custom_block warp:
+    delete all of(shape)
+    check_i = 0
+    repeat(16):
+      check_i += 1
+      add to list(letter of(((piece_type - 1) * 4 + rotation) * 16 + check_i, shape_data), shape)
+
+  def fn_2(px: num, py: num) warp:
+    collision = 0
+    check_i = 0
+    repeat(16):
+      check_i += 1
+      if(item of list(check_i, shape) == "1"):
+        check_x = px + (check_i - 1) % 4
+        check_y = py + mathop("floor", (check_i - 1) / 4)
+        if check_x < 0 or check_x > 9 or check_y > 19:
+          collision = 1
+        else:
+          if(check_y >= 0 and item of list(check_y * 10 + check_x + 1, board) > 0):
+            collision = 1
+
+  def custom_block2 warp:
+    piece_x -= 1
+    fn_2(piece_x, piece_y)
+    if collision == 1:
+      piece_x += 1
+
+  def custom_block3 warp:
+    piece_x += 1
+    fn_2(piece_x, piece_y)
+    if collision == 1:
+      piece_x -= 1
+
+  def custom_block4 warp:
+    rotation = (rotation + 1) % 4
+    custom_block()
+    fn_2(piece_x, piece_y)
+    if collision == 1:
+      piece_x -= 1
+      fn_2(piece_x, piece_y)
+      if collision == 1:
+        piece_x += 2
+        fn_2(piece_x, piece_y)
+        if collision == 1:
+          piece_x -= 1
+          rotation = (rotation + 3) % 4
+          custom_block()
+
+  def custom_block5 warp:
+    last_cleared = 0
+    clear_r = 19
+    repeat until clear_r < 0:
+      full_flag = 1
+      clear_c = 0
+      repeat until clear_c > 9:
+        if(item of list(clear_r * 10 + clear_c + 1, board) == 0):
+          full_flag = 0
+        clear_c += 1
+      if full_flag == 1:
+        last_cleared += 1
+        clear_r2 = clear_r
+        repeat until clear_r2 <= 0:
+          clear_c2 = 0
+          repeat until clear_c2 > 9:
+            replace item of list(clear_r2 * 10 + clear_c2 + 1, item of list((clear_r2 - 1) * 10 + clear_c2 + 1, board), board)
+            clear_c2 += 1
+          clear_r2 -= 1
+        clear_c2 = 0
+        repeat until clear_c2 > 9:
+          replace item of list(clear_c2 + 1, 0, board)
+          clear_c2 += 1
+      else:
+        clear_r -= 1
+    if last_cleared > 0:
+      lines_cleared += last_cleared
+      if last_cleared == 1:
+        score += 100 * level
+      if last_cleared == 2:
+        score += 300 * level
+      if last_cleared == 3:
+        score += 500 * level
+      if last_cleared == 4:
+        score += 800 * level
+      level = mathop("floor", lines_cleared / 10) + 1
+      fall_interval = 0.55 - (level - 1) * 0.04
+      if fall_interval < 0.08:
+        fall_interval = 0.08
+      broadcast("refresh digits")
+
+  def custom_block6 warp:
+    piece_type = next_type
+    rotation = 0
+    piece_x = 3
+    piece_y = -1
+    next_type = pick random(1, 7)
+    custom_block()
+    fn_2(piece_x, piece_y)
+    if collision == 1:
+      game_over = 1
+    broadcast("refresh preview")
+
+  def custom_block7 warp:
+    lock_i = 0
+    repeat(16):
+      lock_i += 1
+      if(item of list(lock_i, shape) == "1"):
+        lock_x = piece_x + (lock_i - 1) % 4
+        lock_y = piece_y + mathop("floor", (lock_i - 1) / 4)
+        if lock_y >= 0 and (lock_x >= 0 and lock_x <= 9):
+          replace item of list(lock_y * 10 + lock_x + 1, piece_type, board)
+    custom_block5()
+    custom_block6()
+    broadcast("refresh board")
+    broadcast("refresh piece")
+
+  def custom_block8 warp:
+    piece_y += 1
+    fn_2(piece_x, piece_y)
+    if collision == 1:
+      piece_y -= 1
+      custom_block7()
+
+  def custom_block9 warp:
+    collision = 0
+    repeat until collision == 1:
+      piece_y += 1
+      fn_2(piece_x, piece_y)
+    piece_y -= 1
+    custom_block7()
+
+  def custom_block10 warp:
+    move_cooldown -= 1
+    rotate_cooldown -= 1
+    hard_drop_cooldown -= 1
+    if move_cooldown < 0:
+      move_cooldown = 0
+    if rotate_cooldown < 0:
+      rotate_cooldown = 0
+    if hard_drop_cooldown < 0:
+      hard_drop_cooldown = 0
+    if key pressed("left arrow"):
+      if move_cooldown == 0:
+        custom_block2()
+        move_cooldown = 3
+    else:
+      if key pressed("right arrow"):
+        if move_cooldown == 0:
+          custom_block3()
+          move_cooldown = 3
+      else:
+        move_cooldown = 0
+    if key pressed("up arrow"):
+      if rotate_cooldown == 0:
+        custom_block4()
+        rotate_cooldown = 4
+    else:
+      rotate_cooldown = 0
+    if key pressed("space"):
+      if hard_drop_cooldown == 0:
+        custom_block9()
+        hard_drop_cooldown = 8
+    else:
+      hard_drop_cooldown = 0
+
+  def custom_block11 warp:
+    delete all of(board)
+    check_i = 0
+    repeat(200):
+      check_i += 1
+      add to list(0, board)
+    delete all of(digit_weights)
+    add to list(1, digit_weights)
+    add to list(10, digit_weights)
+    add to list(100, digit_weights)
+    add to list(1000, digit_weights)
+    add to list(10000, digit_weights)
+    score = 0
+    level = 1
+    lines_cleared = 0
+    fall_interval = 0.55
+    fall_timer = 0
+    move_cooldown = 0
+    rotate_cooldown = 0
+    hard_drop_cooldown = 0
+    game_over = 0
+    next_type = pick random(1, 7)
+    custom_block6()
+
+  when green flag clicked:
+    hide
+    custom_block11()
+    wait(0.1)
+    broadcast("refresh board")
+    broadcast("refresh digits")
+    broadcast("refresh piece")
+    broadcast("refresh preview")
+    forever:
+      if game_over == 1:
+        broadcast("refresh piece")
+        broadcast("game over")
+        stop("this script")
+      custom_block10()
+      fall_timer += 0.03
+      if key pressed("down arrow"):
+        fall_timer += 0.15
+      if fall_timer >= fall_interval:
+        fall_timer = 0
+        custom_block8()
+      broadcast("refresh piece")
+      wait(0.03)
+
+sprite cell:
+  costume "assets/asset_3.svg"
+  costume "assets/asset_4.svg"
+  costume "assets/asset_5.svg"
+  costume "assets/asset_6.svg"
+  costume "assets/asset_7.svg"
+  costume "assets/asset_8.svg"
+  costume "assets/asset_9.svg"
+  private v_20 = 0
+  private v_21 = 0
+  private v_22 = 0
+
+  def custom_block12 warp:
+    repeat(200 - v_20):
+      v_20 += 1
+      create clone of("myself")
+
+  def custom_block13 warp:
+    v_22 = item of list(v_20, board)
+    if v_22 == 0:
+      hide
+    else:
+      switch costume(v_22)
+      show
+
+  when green flag clicked:
+    hide
+    v_21 = 0
+    v_20 = 0
+    custom_block12()
+
+  when start as clone:
+    v_21 = 1
+    goto xy((v_20 - 1) % 10 * 16 - 52, 152 - mathop("floor", (v_20 - 1) / 10) * 16)
+    custom_block13()
+
+  when I receive("refresh board"):
+    custom_block13()
+
+sprite block_cell:
+  costume "assets/asset_3.svg"
+  costume "assets/asset_4.svg"
+  costume "assets/asset_5.svg"
+  costume "assets/asset_6.svg"
+  costume "assets/asset_7.svg"
+  costume "assets/asset_8.svg"
+  costume "assets/asset_9.svg"
+  private v_23 = 0
+  private v_21 = 0
+  private v_24 = 0
+  private v_25 = 0
+  private i_x_3 = 0
+  private x_x_4 = 0
+  private y_x_4 = 0
+
+  def custom_block14 warp:
+    v_25 = 0
+    v_24 = 0
+    i_x_3 = 0
+    repeat(16):
+      i_x_3 += 1
+      if(item of list(i_x_3, shape) == "1"):
+        v_24 += 1
+        if v_24 == v_23:
+          v_25 = 1
+          x_x_4 = piece_x + (i_x_3 - 1) % 4
+          y_x_4 = piece_y + mathop("floor", (i_x_3 - 1) / 4)
+    if v_25 == 1 and (game_over == 0 and y_x_4 >= 0):
+      switch costume(piece_type)
+      goto xy(x_x_4 * 16 - 52, 152 - y_x_4 * 16)
+      show
+    else:
+      hide
+
+  when green flag clicked:
+    hide
+    v_21 = 0
+    v_23 = 0
+    repeat(4):
+      v_23 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_21 = 1
+
+  when I receive("refresh piece"):
+    if v_21 == 1:
+      custom_block14()
+
+sprite preview:
+  costume "assets/asset_3.svg"
+  costume "assets/asset_4.svg"
+  costume "assets/asset_5.svg"
+  costume "assets/asset_6.svg"
+  costume "assets/asset_7.svg"
+  costume "assets/asset_8.svg"
+  costume "assets/asset_9.svg"
+  private v_23 = 0
+  private v_21 = 0
+  private v_24 = 0
+  private v_25 = 0
+  private i_x_3 = 0
+  private v_26 = 0
+  private v_27 = 0
+
+  def custom_block15 warp:
+    v_25 = 0
+    v_24 = 0
+    i_x_3 = 0
+    repeat(16):
+      i_x_3 += 1
+      if(letter of((next_type - 1) * 64 + i_x_3, shape_data) == "1"):
+        v_24 += 1
+        if v_24 == v_23:
+          v_25 = 1
+          v_26 = (i_x_3 - 1) % 4
+          v_27 = mathop("floor", (i_x_3 - 1) / 4)
+    if v_25 == 1:
+      switch costume(next_type)
+      goto xy(-154 + (v_26 - 1.5) * 12, -124 - (v_27 - 1.5) * 12)
+      show
+    else:
+      hide
+
+  when green flag clicked:
+    hide
+    v_21 = 0
+    set size(75)
+    v_23 = 0
+    repeat(4):
+      v_23 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_21 = 1
+
+  when I receive("refresh preview"):
+    if v_21 == 1:
+      custom_block15()
+
+sprite digit:
+  costume "assets/asset_10.svg"
+  costume "assets/asset_11.svg"
+  costume "assets/asset_12.svg"
+  costume "assets/asset_13.svg"
+  costume "assets/asset_14.svg"
+  costume "assets/asset_15.svg"
+  costume "assets/asset_16.svg"
+  costume "assets/asset_17.svg"
+  costume "assets/asset_18.svg"
+  costume "assets/asset_19.svg"
+  private v_28 = 0
+  private v_21 = 0
+  private v_29 = 0
+  private v_30 = 0
+
+  when green flag clicked:
+    hide
+    v_21 = 0
+    v_28 = 0
+    repeat(10):
+      v_28 += 1
+      create clone of("myself")
+
+  when start as clone:
+    v_21 = 1
+    if v_28 <= 5:
+      goto xy(-190 + (v_28 - 1) * 18, 124)
+    else:
+      if v_28 <= 7:
+        goto xy(-171 + (v_28 - 6) * 18, 52)
+      else:
+        goto xy(-180 + (v_28 - 8) * 18, -20)
+
+  when I receive("refresh digits"):
+    if v_21 == 1:
+      if v_28 <= 5:
+        v_29 = score
+        v_30 = 6 - v_28
+      else:
+        if v_28 <= 7:
+          v_29 = level
+          v_30 = 8 - v_28
+        else:
+          v_29 = lines_cleared
+          v_30 = 11 - v_28
+      if v_30 > 1 and v_29 < item of list(v_30, digit_weights):
+        hide
+      else:
+        switch costume(mathop("floor", v_29 / item of list(v_30, digit_weights)) % 10 + 1)
+        show
+
+sprite end_screen:
+  costume "assets/asset_20.svg"
+
+  when green flag clicked:
+    hide
+    goto xy(20, 0)
+
+  when I receive("game over"):
+    goto xy(20, 0)
+    go to front back("front")
+    show

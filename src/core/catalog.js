@@ -121,9 +121,9 @@ export const OPS = {
   control_repeat_until: {zh: ['重复直到'], en: ['repeat until'], cblock: true, params: [['CONDITION', 'bool']], sub: 'SUBSTACK'},
   control_if: {zh: ['如果', '若'], en: ['if'], cblock: true, params: [['CONDITION', 'bool']], sub: 'SUBSTACK'},
   control_if_else: {zh: ['如果否则'], en: ['if else'], cblock: true, hidden: true, params: [['CONDITION', 'bool']], sub: 'SUBSTACK'},
-  control_stop: {zh: ['停止'], en: ['stop'], cap: true, params: [['@STOP_OPTION', 'menu:stop']], defaultArgs: [{t: 'name', v: '全部'}]},
+  control_stop: {zh: ['停止'], en: ['stop'], cap: true, params: [['@STOP_OPTION', 'menu:stop']], defaultArgs: [{t: 'name', v: 'all'}]},
   control_create_clone_of: {zh: ['克隆'], en: ['create clone of'], params: [['CLONE_OPTION', 'menu:clone']]},
-  clone_self: {zh: ['克隆自己'], en: ['create clone myself'], hidden: true, op: 'control_create_clone_of', params: [['CLONE_OPTION', 'menu:clone']], defaultArgs: [{t: 'name', v: '自己'}]},
+  clone_self: {zh: ['克隆自己'], en: ['create clone myself'], hidden: true, op: 'control_create_clone_of', params: [['CLONE_OPTION', 'menu:clone']], defaultArgs: [{t: 'name', v: 'myself'}]},
   control_delete_this_clone: {zh: ['删除克隆体'], en: ['delete this clone'], cap: true, params: []},
   control_start_as_clone: {zh: ['当作为克隆体启动时', '克隆开始'], en: ['when start as clone'], hat: true, params: []},
 
@@ -238,8 +238,8 @@ export const INFIX_OPS = {
   // The word operators (parseAnd/parseOr produce these as binop too, from the `与 / 或 / and / or`
   // aliases and from `|`): without entries here `甲 > 1 与 乙 < 2` parsed and then died with
   // 「不支持的运算符 与」 in emitExpr, because only INFIX_OPS maps an operator to an opcode.
-  '与': {op: 'operator_and', out: 'bool', prec: 3},
-  '或': {op: 'operator_or', out: 'bool', prec: 3},
+  'and': {op: 'operator_and', out: 'bool', prec: 3},
+  'or': {op: 'operator_or', out: 'bool', prec: 3},
   // Scratch has no "less than or equal / greater than or equal" blocks, so they are
   // assembled from not(a > b) / not(a < b).
   // op is the base block, negate is the wrapper around it — swap them and operands are
@@ -259,14 +259,14 @@ function menuTable(extId, menuName) {
   // project wrote back 击鼓("小军鼓") instead of play drum("Snare Drum").
   const en = {};
   for (const it of items) {
-    for (const label of [it.zh, it.en]) {
-      if (!label) continue;
-      values[label] = it.value;
-      values[bare(label)] = it.value;
-    }
     values[it.value] = it.value;
-    labels.push(bare(it.zh || it.en));
-    if (it.en) en[bare(it.en)] = it.value;
+    if (it.en) {
+      values[it.en] = it.value;
+      values[bare(it.en)] = it.value;
+      en[it.en] = it.value;
+      en[bare(it.en)] = it.value;
+    }
+    labels.push(bare(it.en || it.value));
   }
   // The shadow opcode is taken from the generated extension data (which records what the
   // editor really builds), never spelled out here.
@@ -287,18 +287,12 @@ function staticMenu(block, field, zh) {
   const options = (decl && decl.options) || [];
   const values = {};
   const labels = [];
-  // `labels` is the 中文 display list (that is what the Chinese pseudocode and the UI cheat sheet
-  // show), so without a per-language list of its own `--lang en` decompiling fell back to it and
-  // wrote 最前/绝对值/年 back into English source. The English text is already in generated-catalog
-  // (it is the scratch-blocks msg default), so derive the map from there instead of hand-copying.
   const en = {};
   for (const o of options) {
-    values[o.value] = o.value;
-    if (o.en) values[o.en] = o.value;
-    const z = zh && zh[o.value];
-    values[z || o.en || o.value] = o.value;
-    labels.push(z || o.en || o.value);
-    en[o.en || o.value] = o.value;
+    const label = o.en || o.value;
+    values[label] = o.value;
+    labels.push(label);
+    en[label] = o.value;
   }
   return {isField: true, strict: true, from: {block, field}, values, labels, i18n: {en}};
 }
@@ -362,7 +356,7 @@ export const MENU_SHADOW = {
 };
 
 export const FIELD_MENUS = {
-  stop: {'全部': 'all', '全部脚本': 'all', '此脚本': 'this script', '其他脚本': 'other scripts in sprite'},
+  stop: {all: 'all', 'this script': 'this script', 'other scripts in sprite': 'other scripts in sprite'},
   soundname: {}
 };
 
@@ -379,27 +373,71 @@ export const FIELD_MENUS = {
 // The zh-Hant / ja labels are hand-maintained (like MENU_I18N's drum/instrument): only the raw
 // value reaches Scratch, the labels are for the human writing the .pseudo.
 export const MONITOR_MODE = {
-  '默认': 'default', '大': 'large', '滑杆': 'slider',
-  '預設': 'default', '大尺寸': 'large', '滑桿': 'slider',
-  'default': 'default', 'large': 'large', 'slider': 'slider',
-  'デフォルト': 'default', '大きく': 'large', 'スライダー': 'slider'
+  default: 'default', large: 'large', slider: 'slider'
 };
 export const MONITOR_MODE_VALUES = [...new Set(Object.values(MONITOR_MODE))];
-export const MONITOR_LABELS = Object.keys(MONITOR_MODE).filter(k => /[一-鿿]/.test(k)).join('、');
+export const MONITOR_LABELS = 'default, large, slider';
 
 export const HATS = {
-  event_whenflagclicked: {zh: ['当绿旗被点击', '绿旗'], en: ['when green flag clicked'], params: []},
-  event_whenbroadcastreceived: {zh: ['当收到'], en: ['when I receive'], params: [['@BROADCAST_OPTION', 'broadcast']]},
-  event_whenkeypressed: {zh: ['当按键按下', '当按键', '按键'], en: ['when key pressed'], params: [['@KEY_OPTION', 'menu:key']]},
-  event_whenthisspriteclicked: {zh: ['当角色被点击'], en: ['when this sprite clicked'], params: []},
-  event_whenstageclicked: {zh: ['当舞台被点击'], en: ['when stage clicked'], params: []},
-  event_whenbackdropswitchesto: {zh: ['当背景换成'], en: ['when backdrop switches'], params: [['BACKDROP', 'menu:backdrop']]},
-  event_whengreaterthan: {zh: ['当大于'], en: ['when timer greater than'], params: [['@WHENGREATERTHANMENU', 'menu:current'], ['VALUE', 'num']]},
-  event_whentouchingobject: {zh: ['当碰到'], en: ['when touching object'], params: [['TOUCHINGOBJECTMENU', 'menu:touchinghat']]}
+  event_whenflagclicked: {hat: true, zh: ['当绿旗被点击', '绿旗'], en: ['when green flag clicked'], params: []},
+  event_whenbroadcastreceived: {hat: true, zh: ['当收到'], en: ['when I receive'], params: [['@BROADCAST_OPTION', 'broadcast']]},
+  event_whenkeypressed: {hat: true, zh: ['当按键按下', '当按键', '按键'], en: ['when key pressed'], params: [['@KEY_OPTION', 'menu:key']]},
+  event_whenthisspriteclicked: {hat: true, zh: ['当角色被点击'], en: ['when this sprite clicked'], params: []},
+  event_whenstageclicked: {hat: true, zh: ['当舞台被点击'], en: ['when stage clicked'], params: []},
+  event_whenbackdropswitchesto: {hat: true, zh: ['当背景换成'], en: ['when backdrop switches'], params: [['BACKDROP', 'menu:backdrop']]},
+  event_whengreaterthan: {hat: true, zh: ['当大于'], en: ['when timer greater than'], params: [['@WHENGREATERTHANMENU', 'menu:current'], ['VALUE', 'num']]},
+  event_whentouchingobject: {hat: true, zh: ['当碰到'], en: ['when touching object'], params: [['TOUCHINGOBJECTMENU', 'menu:touchinghat']]}
 };
 
 // Merge the 繁體中文 / 日本語 aliases and menu labels into the tables above (append only; zh/en/labels untouched).
-augmentCatalog(OPS, HATS, MENU_SHADOW);
+// Pseudocode aliases and menu options are English-only; augmentCatalog is intentionally not called.
+// English-only pseudocode: rebuild menu.values and menu.labels from English labels.
+// Strict field/static menus keep exactly one canonical English label per option (verifyCatalog checks size).
+for (const [kind, menu] of Object.entries(MENU_SHADOW)) {
+  const enMap = (menu.i18n && menu.i18n.en) || {};
+  const nextValues = {};
+  const nextLabels = [];
+  const add = (label, value) => {
+    if (label === undefined || label === null || label === '') return;
+    if (nextValues[label] === undefined) nextLabels.push(label);
+    nextValues[label] = value;
+  };
+  for (const [label, value] of Object.entries(enMap)) add(label, value);
+  // Preserve existing ASCII keys and raw values (numeric ids like "10"/"2" and non-i18n menus
+  // such as stop); never keep CJK/Japanese labels.
+  for (const [k, v] of Object.entries(menu.values || {})) {
+    if (/^[\x20-\x7E]+$/.test(k)) add(k, v);
+  }
+  for (const value of new Set(Object.values(menu.values || {}))) {
+    if (typeof value === 'string' && /^[\x20-\x7E]+$/.test(value)) add(value, value);
+  }
+  if (kind === 'stop') {
+    add('all', 'all'); add('this script', 'this script'); add('other scripts in sprite', 'other scripts in sprite');
+  }
+  menu.values = nextValues;
+  // Canonical label list: one per source option (raw uppercase values stay valid inputs via values).
+  menu.labels = Object.keys(enMap).filter(l => Object.prototype.hasOwnProperty.call(nextValues, l));
+  if (kind === 'stop') menu.labels = ['all', 'this script', 'other scripts in sprite'];
+  if (!menu.labels.length) menu.labels = nextLabels;
+  menu.i18n = {en: {}};
+  for (const l of menu.labels) menu.i18n.en[l] = menu.values[l];
+}
+const ensureLabels = (kind, table) => {
+  const m = MENU_SHADOW[kind];
+  for (const [label, val] of Object.entries(table)) {
+    if (!(label in m.values)) m.labels.push(label);
+    m.values[label] = val;
+    m.i18n.en[label] = val;
+  }
+};
+ensureLabels('touching', {'mouse-pointer': '_mouse_', edge: '_edge_'});
+ensureLabels('sprite', {'mouse-pointer': '_mouse_'});
+ensureLabels('clone', {myself: '_myself_'});
+ensureLabels('towards', {'mouse-pointer': '_mouse_', 'random position': '_random_'});
+ensureLabels('destination', {'mouse-pointer': '_mouse_', 'random position': '_random_'});
+ensureLabels('glideto', {'mouse-pointer': '_mouse_', 'random position': '_random_'});
+ensureLabels('current', {timer: 'TIMER', loudness: 'LOUDNESS'});
+
 
 /* ---------------- index + self-verification ---------------- */
 
@@ -527,12 +565,12 @@ export function verifyCatalog() {
 }
 
 function norm(s) {
-  return s.toLowerCase().replace(/\s+/g, '');
+  return s.toLowerCase().replace(/[\s_]+/g, '');
 }
 
 // Aliases from all four languages go into the same index: they can be mixed when writing
 // .pseudo (consistent with the long-standing zh + en rule).
-export const ALIAS_LANGS = ['zh', 'zhHant', 'en', 'ja'];
+export const ALIAS_LANGS = ['en'];
 
 export const ALIAS_INDEX = (() => {
   const idx = {stmt: [], c: [], rep: [], hat: []};
@@ -569,13 +607,10 @@ const GROUP_ZH = {
 
 // The whole supported vocabulary, derived from the same tables the compiler reads so
 // the in-app reference can never drift away from what actually compiles.
-export function aliasReference(lang = 'zh-Hans') {
+export function aliasReference(lang = 'en') {
+  lang = 'en';
   const rows = [];
-  const aliasFor = spec => {
-    const list = spec[lang === 'zh-Hans' ? 'zh' : lang === 'zh-Hant' ? 'zhHant' : lang];
-    if (list && list.length) return list;
-    return spec.zh || spec.en || [];
-  };
+  const aliasFor = spec => (spec.en && spec.en.length ? spec.en : []);
   const add = (key, spec) => {
     if (spec.hidden) return;
     const op = spec.op || key;

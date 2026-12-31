@@ -17,7 +17,7 @@ export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'ja'];
 
-export function resolveLang(lang, fallback = 'zh-Hans') {
+export function resolveLang(lang, fallback = 'en') {
   if (lang === undefined || lang === null || lang === '') return fallback;
   const n = normalizeLang(lang);
   if (!n || !LANGS.includes(n)) {
@@ -94,7 +94,7 @@ async function runParseCheck(buffer) {
 export const TOOL_DEFINITIONS = [
   {
     name: 'compile_pseudo',
-    description: '把伪代码（.pseudo DSL）编译为 Scratch .sb3 工程。支持四语言关键字混写；未指定 baseDir 且通过 source 传素材路径时，素材相对 baseDir 或当前目录解析。可做语法编译与 scratch-parser 校验。失败时返回 isError=true 和行号/错误信息，不写输出文件。',
+    description: 'Compile English Python-style pseudocode (.pseudo DSL) into a Scratch .sb3 project. Pseudocode keywords, block aliases and menu labels are English-only; lang selects message language only. Media paths resolve relative to baseDir. Failed compiles return isError=true with line numbers and never write output files.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -102,7 +102,7 @@ export const TOOL_DEFINITIONS = [
         sourcePath: {type: 'string', description: '本地 .pseudo 文件路径（与 source 二选一，默认 baseDir 为该文件所在目录）'},
         outputPath: {type: 'string', description: '可选：把生成的 .sb3 写到该路径（自动创建父目录，原子替换）'},
         baseDir: {type: 'string', description: '伪代码里相对素材路径（造型/背景/声音）的基准目录'},
-        lang: {type: 'string', enum: LANGS, description: '编译错误与内置消息语言，默认 zh-Hans'},
+        lang: {type: 'string', enum: LANGS, description: 'Message language for diagnostics (default: en). Pseudocode itself is always English.'},
         skipValidate: {type: 'boolean', description: '跳过编译后结构自检（默认 false）'},
         parseCheck: {type: 'boolean', description: '额外用 scratch-parser 解析生成的 .sb3（默认 false）'}
       }
@@ -117,7 +117,7 @@ export const TOOL_DEFINITIONS = [
         sb3Path: {type: 'string', description: '本地 .sb3 文件路径（与 sb3Base64 二选一）'},
         sb3Base64: {type: 'string', description: 'Base64 编码的 .sb3 内容（与 sb3Path 二选一）'},
         outputPath: {type: 'string', description: '可选：输出 .pseudo 文件路径；父目录下会写入引用的素材文件'},
-        lang: {type: 'string', enum: LANGS, description: '反解输出的伪代码语言，默认 zh-Hans'},
+        lang: {type: 'string', enum: ['en'], description: '输出伪代码语言固定为英文（Python 风格），参数仅为向后兼容保留'},
         assetDir: {type: 'string', description: '伪代码中素材路径的子目录名，默认 assets'},
         includeMedia: {type: 'boolean', description: '写文件时是否同时导出素材，默认 true'},
         includeBase64: {type: 'boolean', description: '是否在返回中附带完整 .sb3 Base64（字段 sb3Base64，通常无需开启）'}
@@ -132,20 +132,20 @@ export const TOOL_DEFINITIONS = [
       properties: {
         sb3Path: {type: 'string', description: '本地 .sb3 文件路径（与 sb3Base64 二选一）'},
         sb3Base64: {type: 'string', description: 'Base64 编码的 .sb3 内容（与 sb3Path 二选一）'},
-        lang: {type: 'string', enum: LANGS, description: '结构自检问题消息语言，默认 zh-Hans'}
+        lang: {type: 'string', enum: LANGS, description: 'Message language for structural problems (default: en)'}
       }
     }
   },
   {
     name: 'list_blocks',
-    description: '从编译器同源积木目录查询可用伪代码积木（含帽子、执行、C 形、报值、布尔），返回四语言别名与插槽说明。支持关键词、分组和形状筛选。',
+    description: 'Query available English-only pseudocode blocks (hat, stack, cblock, reporter, boolean) from the compiler catalog, with slots and dropdown values.',
     inputSchema: {
       type: 'object',
       properties: {
         query: {type: 'string', description: '关键词：匹配 opcode、任意语言别名、槽位文本或英文模板'},
         group: {type: 'string', description: '分组键或分组名，如 motion / control / events / 运动 / 控制'},
         kind: {type: 'string', description: '形状筛选：hat / stack / cblock / reporter / boolean（也接受中文 帽子/执行/C形/报值/布尔）'},
-        lang: {type: 'string', enum: LANGS, description: '分组与形状显示标签语言，默认 zh-Hans'},
+        lang: {type: 'string', enum: LANGS, description: 'Display label language for groups/menus in results (default: en)'},
         limit: {type: 'integer', minimum: 1, maximum: 200, description: '最多返回条数，1-200，默认 50'},
         offset: {type: 'integer', minimum: 0, description: '分页偏移，默认 0'}
       }
@@ -158,18 +158,18 @@ export const TOOL_DEFINITIONS = [
       type: 'object',
       properties: {
         op: {type: 'string', description: 'Scratch opcode（如 motion_movesteps、control_if、sensing_keypressed）'},
-        name: {type: 'string', description: '任一语言别名（如 "移动步" / "move steps"），与 op 二选一；op 优先'},
-        lang: {type: 'string', enum: LANGS, description: '菜单标签与分组显示语言，默认 zh-Hans'}
+        name: {type: 'string', description: 'English pseudocode alias (e.g. "move steps") — exclusive with op; op wins'},
+        lang: {type: 'string', enum: LANGS, description: 'Menu/group label language in results (default: en)'}
       }
     }
   },
   {
     name: 'get_syntax',
-    description: '获取指定语言的伪代码语法速查表与示例骨架（与 Electron 前端内置的语法参考完全一致）。',
+    description: 'Get the English Python-style pseudocode syntax cheat sheet (pseudocode is English-only; lang only labels the response).',
     inputSchema: {
       type: 'object',
       properties: {
-        lang: {type: 'string', enum: LANGS, description: '语言：en / zh-Hans / zh-Hant / ja，默认 zh-Hans'}
+        lang: {type: 'string', enum: LANGS, description: 'Message label language: en / zh-Hans / zh-Hant / ja (default: en); syntax examples are always English'}
       }
     }
   }
@@ -245,12 +245,12 @@ function findSpecByOp(op) {
 function findSpecByAlias(name) {
   const needle = String(name).trim().toLowerCase();
   for (const [key, spec] of Object.entries(HATS)) {
-    const aliases = [...(spec.zh || []), ...(spec.zhHant || []), ...(spec.en || []), ...(spec.ja || [])];
+    const aliases = [...(spec.en || [])];
     if (aliases.some(a => String(a).toLowerCase() === needle)) return {key, op: key, spec};
   }
   for (const [key, spec] of Object.entries(OPS)) {
     if (spec.hidden) continue;
-    const aliases = [...(spec.zh || []), ...(spec.zhHant || []), ...(spec.en || []), ...(spec.ja || []), spec.infix].filter(Boolean);
+    const aliases = [...(spec.en || []), spec.infix].filter(Boolean);
     if (aliases.some(a => String(a).toLowerCase() === needle)) return {key, op: spec.op || key, spec};
   }
   return null;
@@ -291,7 +291,7 @@ export async function callTool(name, rawArgs = {}) {
         sourcePath = existingFile(args.sourcePath, 'sourcePath');
         source = fs.readFileSync(sourcePath, 'utf8');
       }
-      const lang = resolveLang(args.lang, 'zh-Hans');
+      const lang = resolveLang(args.lang, 'en');
       const baseDir = args.baseDir ? path.resolve(args.baseDir) : (sourcePath ? path.dirname(sourcePath) : process.cwd());
       if (args.baseDir && (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory())) {
         throw new McpToolError(`baseDir 目录不存在：${baseDir}`, 'FILE_NOT_FOUND');
@@ -341,11 +341,11 @@ export async function callTool(name, rawArgs = {}) {
 
     case 'decompile_sb3': {
       const {buffer, filePath} = await readSb3Input(args);
-      const lang = resolveLang(args.lang, 'zh-Hans');
+      const lang = resolveLang(args.lang, 'en');
       const assetDir = args.assetDir === undefined ? 'assets' : requireString(args.assetDir, 'assetDir');
       let dc;
       try {
-        dc = await decompileSb3(buffer, {lang, assetDir});
+        dc = await decompileSb3(buffer, {lang: 'en', assetDir});
       } catch (e) {
         throw new McpToolError(`反解失败：${e.message || e}`, 'DECOMPILE_FAILED');
       }
@@ -390,7 +390,7 @@ export async function callTool(name, rawArgs = {}) {
 
     case 'inspect_sb3': {
       const {buffer, filePath} = await readSb3Input(args);
-      const lang = resolveLang(args.lang, 'zh-Hans');
+      const lang = resolveLang(args.lang, 'en');
       let zip;
       try { zip = await (await import('jszip')).default.loadAsync(buffer); }
       catch (e) { throw new McpToolError(`不是有效的 .sb3 ZIP：${e.message}`, 'INVALID_SB3'); }
@@ -439,7 +439,7 @@ export async function callTool(name, rawArgs = {}) {
     }
 
     case 'list_blocks': {
-      const lang = resolveLang(args.lang, 'zh-Hans');
+      const lang = resolveLang(args.lang, 'en');
       let query = args.query === undefined ? '' : String(args.query).trim().toLowerCase();
       const groupArg = args.group === undefined ? '' : String(args.group).trim().toLowerCase();
       let kindFilter = null;
@@ -452,14 +452,14 @@ export async function callTool(name, rawArgs = {}) {
       let offset = args.offset === undefined ? 0 : Number(args.offset);
       if (!Number.isInteger(offset) || offset < 0) throw new McpToolError('offset 必须是大于等于 0 的整数', 'INVALID_PARAMS');
 
-      const rows = aliasReference(lang).filter(r => {
+      const rows = aliasReference('en').filter(r => {
         if (kindFilter && r.kind !== kindFilter) return false;
         if (groupArg) {
           const names = [r.group, r.groupLabel, groupLabel(r.groupKey, lang)].filter(Boolean).map(s => String(s).toLowerCase());
           if (!names.some(n => n === groupArg || n.includes(groupArg)) && r.groupKey.toLowerCase() !== groupArg) return false;
         }
         if (query) {
-          const hay = [r.op, ...r.aliases, ...r.zh, ...r.zhHant, ...r.en, ...r.ja, ...(r.slots || []), (GEN[r.op] && GEN[r.op].enText) || ''].join(' ').toLowerCase();
+          const hay = [r.op, ...r.aliases, ...(r.slots || []), (GEN[r.op] && GEN[r.op].enText) || ''].join(' ').toLowerCase();
           if (!hay.includes(query)) return false;
         }
         return true;
@@ -497,7 +497,7 @@ export async function callTool(name, rawArgs = {}) {
     }
 
     case 'get_block': {
-      const lang = resolveLang(args.lang, 'zh-Hans');
+      const lang = resolveLang(args.lang, 'en');
       let found = null;
       if (args.op) {
         found = findSpecByOp(requireString(args.op, 'op'));
@@ -507,7 +507,7 @@ export async function callTool(name, rawArgs = {}) {
         throw new McpToolError('必须提供 op 或 name 其中之一', 'INVALID_PARAMS');
       }
       if (!found) throw new McpToolError(`找不到积木：${args.op || args.name}（可用 list_blocks 按关键词搜索）`, 'BLOCK_NOT_FOUND');
-      const ref = aliasReference(lang).find(r => r.op === found.op) || null;
+      const ref = aliasReference('en').find(r => r.op === found.op) || null;
       const cat = GEN[found.op] || EXT[found.op] || null;
       const aliases = {
         zh: found.spec.zh || [],
@@ -537,13 +537,14 @@ export async function callTool(name, rawArgs = {}) {
     }
 
     case 'get_syntax': {
-      const lang = resolveLang(args.lang, 'zh-Hans');
+      const lang = resolveLang(args.lang, 'en');
       return {
         payload: {
           ok: true,
           lang,
           languages: LANGS,
-          syntax: SYNTAX_TEXT[lang] || SYNTAX_TEXT.en,
+          syntax: SYNTAX_TEXT.en,
+    pseudocodeLanguage: 'English only (Python-style)',
           notes: [
             '缩进决定积木嵌套；事件帽子与 C 形积木以冒号 : 结尾。',
             '下拉菜单参数放在引号中，如 touching("边缘")、stop("全部")。',
@@ -561,17 +562,17 @@ export async function callTool(name, rawArgs = {}) {
 }
 
 function formatExample(spec, alias) {
-  if (spec.infix) return `(${alias} 参数写法见 infix，示例：左值 ${spec.infix} 右值)`;
+  if (spec.infix) return `left ${alias} right`;
   const args = (spec.params || []).map(p => {
     const t = String(p[1] || 'any');
     if (t.startsWith('menu:')) {
       const m = MENU_SHADOW[t.slice(5)];
-      const labels = m ? menuLabelsFor(m, 'zh-Hans') : [];
+      const labels = m ? menuLabelsFor(m, 'en') : [];
       return `"${labels[0] !== undefined ? labels[0] : t.slice(5)}"`;
     }
     if (t === 'num') return '10';
-    if (t === 'bool') return '真';
-    return '"文本"';
+    if (t === 'bool') return 'True';
+    return '"text"';
   });
   const call = args.length ? `(${args.join(', ')})` : '';
   return `${alias}${call}${spec.cblock || spec.hat ? ':' : ''}`;

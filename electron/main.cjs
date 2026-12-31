@@ -100,9 +100,8 @@ function exampleLabel (file) {
 // project's primary language, so the button never lands on nothing.
 const DEFAULT_EXAMPLE = 'hello';
 
-function defaultExampleFile (langCode) {
-  const file = `${DEFAULT_EXAMPLE}-${langCode}.pseudo`;
-  return fs.existsSync(path.join(EXAMPLES_DIR, file)) ? file : `${DEFAULT_EXAMPLE}-en.pseudo`;
+function defaultExampleFile () {
+  return `${DEFAULT_EXAMPLE}-en.pseudo`;
 }
 
 function windowTitle () {
@@ -254,7 +253,7 @@ ipcMain.handle('example', async (event, name) => {
   // (.pseudo, or the legacy .psb). No name = the default example, which follows the UI language
   // (see defaultExampleFile).
   const i18n = await loadI18n();
-  const wanted = name ? String(name) : defaultExampleFile(i18n.normalizeLang(lang) || i18n.getLang());
+  const wanted = name ? String(name) : defaultExampleFile();
   const rel = wanted.replace(/\\/g, '/');
   if (!isSourceFile(rel) || rel.startsWith('/') || rel.split('/').includes('..') || rel.split('/').includes('.')) {
     return {ok: false, error: {message: T('err.badExampleName'), line: 0}};

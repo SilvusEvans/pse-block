@@ -86,28 +86,19 @@ ${grid.join('\n')}
 
 fs.mkdirSync(DIR, {recursive: true});
 
-// The snake's four assets are written once under each of the Chinese and English names:
-// examples/snake-zh-Hans.pseudo uses the Chinese names, examples/snake-en.pseudo the English ones.
-// The two copies are byte-identical => the same md5ext, so the zip stores only one; it just adds
-// four file entries and does not make the output any bigger.
-const snakeAlias = {'蛇头.svg': 'head.svg', '身体.svg': 'body.svg', '食物.svg': 'food.svg', '场地.svg': 'field.svg'};
-
+// Demo media assets use English names; examples/media-en.pseudo and examples/snake-en.pseudo import them.
 const sources = [
-  ['背景480.png', solidPng(480, 360, [34, 62, 110, 255])],
-  ['小球.png', discPng(64, [255, 120, 117, 255])],
-  ['星星.svg', Buffer.from(svg(96, '#ffd54f'), 'utf8')],
-  ['音效.wav', wav(22050, 0.35, 880)],
-  ['蛇头.svg', Buffer.from(snakeHead, 'utf8')],
-  ['身体.svg', Buffer.from(snakeBody, 'utf8')],
-  ['食物.svg', Buffer.from(snakeFood, 'utf8')],
-  ['场地.svg', Buffer.from(field, 'utf8')]
+  ['stage-bg.png', solidPng(480, 360, [34, 62, 110, 255])],
+  ['ball.png', discPng(64, [255, 120, 117, 255])],
+  ['star.svg', Buffer.from(svg(96, '#ffd54f'), 'utf8')],
+  ['sound.wav', wav(22050, 0.35, 880)],
+  ['head.svg', Buffer.from(snakeHead, 'utf8')],
+  ['body.svg', Buffer.from(snakeBody, 'utf8')],
+  ['food.svg', Buffer.from(snakeFood, 'utf8')],
+  ['field.svg', Buffer.from(field, 'utf8')]
 ];
 
-const files = [];
-for (const [name, buf] of sources) {
-  files.push([name, buf]);
-  if (snakeAlias[name]) files.push([snakeAlias[name], buf]);
-}
+const files = sources;
 for (const [name, buf] of files) fs.writeFileSync(path.join(DIR, name), buf);
 console.log(`generated ${files.length} demo assets -> ${path.relative(ROOT, DIR)}`);
 for (const [name, buf] of files) console.log(`  ${name}  ${buf.length} B`);

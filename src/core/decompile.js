@@ -34,9 +34,9 @@ for (const [sym, info] of Object.entries(INFIX_OPS)) {
 // (parseOr → parseAnd → parseCompare → parseAdd → parseMul → parseUnary), not the `prec`
 // numbers in INFIX_OPS, which are only used by the tokenizer.
 function precOf(sym) {
-  if (sym === '或') return 1;
-  if (sym === '与') return 2;
-  if (['<', '>', '=', '!=', '<=', '>='].includes(sym)) return 3;
+  if (sym === 'or') return 1;
+  if (sym === 'and') return 2;
+  if (['<', '>', '==', '!=', '<=', '>='].includes(sym)) return 3;
   if (['+', '-'].includes(sym)) return 4;
   if (['*', '/', '%'].includes(sym)) return 5;
   return 6;
@@ -51,17 +51,15 @@ function normWord(s) {
 const RESERVED = (() => {
   const set = new Set();
   for (const list of Object.values(ALIAS_INDEX)) for (const e of list) set.add(normWord(e.alias));
-  for (const w of ['变量', 'var', '局部', '私有', 'global', '全局', '列表', 'list', '定义', 'def', '否则', 'else',
-    '不刷新', 'warp', '初始隐藏', '造型', 'costume', '背景', 'backdrop', '声音', 'sound', '角色', 'sprite', '舞台', 'stage',
-    '初始坐标', 'initial position', '初始大小', 'initial size', '初始朝向', 'initial direction',
-    '初始旋转', 'initial rotation style', '起始造型', 'initial costume', '初始音量', 'initial volume', '可拖拽', 'draggable',
-    '返回', 'return', 'by', '真', '假']) set.add(normWord(w));
+  for (const w of ['var', 'private', 'global', 'list', 'def', 'else', 'elif', 'if', 'while', 'for', 'in', 'pass', 'break',
+    'warp', 'costume', 'backdrop', 'sound', 'sprite', 'stage', 'and', 'or', 'not', 'True', 'False', 'true', 'false',
+    'initial position', 'initial size', 'initial direction',
+    'initial rotation style', 'initial costume', 'initial volume', 'draggable', 'by']) set.add(normWord(w));
   return set;
 })();
 
-function aliasFor(spec, langKey) {
-  const pick = l => (spec[l] && spec[l].length ? spec[l][0] : null);
-  return pick(langKey) || pick('zh') || pick('en') || spec.op || '未知积木';
+function aliasFor(spec) {
+  return (spec.en && spec.en[0]) || spec.op || 'unknown_block';
 }
 
 function menuKindOf(type) {
@@ -79,11 +77,11 @@ function menuLabel(kind, value, langKey) {
     }
     return null;
   };
-  const i18n = menu.i18n && menu.i18n[langKey];
+  const i18n = menu.i18n && menu.i18n.en;
   const ordered = [];
   if (i18n) ordered.push(Object.keys(i18n));
   if (menu.labels) ordered.push(menu.labels);
-  if (menu.values) ordered.push(Object.keys(menu.values));
+  if (menu.values) ordered.push(Object.keys(menu.values).filter(k => /^[\x20-\x7E]+$/.test(k)));
   for (const list of ordered) {
     const l = hit(list);
     if (l) return l;
@@ -94,9 +92,7 @@ function menuLabel(kind, value, langKey) {
 // MONITOR_MODE is authored in ALIAS_LANGS order (zh, zhHant, en, ja) — see catalog.js.
 function monitorModeLabel(mode, langKey) {
   const keys = Object.keys(MONITOR_MODE).filter(k => MONITOR_MODE[k] === mode);
-  const idx = ALIAS_LANGS.indexOf(langKey);
-  if (idx >= 0 && keys.length > idx) return keys[idx];
-  return keys[0] || mode;
+  return keys.find(k => k === mode) || keys.find(k => /^[a-z]+$/.test(k)) || keys[0] || mode;
 }
 
 const q = s => {
@@ -117,6 +113,24 @@ const numLit = v => {
 
 // ---------------------------------------------------------------- name tables
 
+function asciiIdent(raw, fallbackPrefix, takenSet, isReservedFn) {
+  const orig = String(raw);
+  if (takenSet._orig && takenSet._orig.has(orig)) return takenSet._orig.get(orig);
+  if (!takenSet._orig) takenSet._orig = new Map();
+  // strip non-ascii words but keep ascii words/numbers: e.g. "检查i" -> "i"
+  const stripped = orig.replace(/[^A-Za-z0-9_\s-]+/g, ' ').replace(/\s+/g, '_').replace(/^_+|_+$/g, '');
+  const hasNonAscii = /[^\x00-\x7F]/.test(orig);
+  let s = (!hasNonAscii && stripped) ? stripped : (hasNonAscii && stripped && !/^\d/.test(stripped) ? stripped + '_x' : '');
+  if (!s || /^\d/.test(s)) s = fallbackPrefix + '_' + (takenSet._seq = (takenSet._seq || 0) + 1) + (s ? '_' + s.replace(/^_+|_+$/g, '') : '');
+  if (isReservedFn(s)) s += '_v';
+  let base = s, i = 2;
+  const key = x => x.toLowerCase();
+  while (takenSet.has(key(s))) s = base + '_' + (i++);
+  takenSet.add(key(s));
+  takenSet._orig.set(orig, s);
+  return s;
+}
+
 function nameTables(project, langKey) {
   const vars = new Map(); // id -> name (already decompiler-safe)
   const lists = new Map();
@@ -127,13 +141,7 @@ function nameTables(project, langKey) {
   const safe = name => {
     const orig = String(name);
     if (seen.has(orig)) return seen.get(orig);
-    let s = orig.replace(/\s+/g, '_').replace(/[()[\]{}<>,:"'`|\\]/g, '');
-    if (!s || /^[\d._-]+$/.test(s)) s = 'v' + s;
-    if (RESERVED.has(normWord(s))) s += '_值';
-    let base = s, i = 2;
-    while (taken.has(normWord(s))) s = `${base}${i++}`;
-    taken.add(normWord(s));
-    seen.set(orig, s);
+    const s = asciiIdent(orig, 'v', taken, x => RESERVED.has(normWord(x)));
     if (s !== orig) renames.set(orig, s);
     return s;
   };
@@ -152,8 +160,8 @@ function nameTables(project, langKey) {
 class Scope {
   constructor(project, opts) {
     this.project = project;
-    this.langKey = LANG_KEY[opts.lang] || 'zh';
-    this.lang = opts.lang;
+    this.langKey = 'en';
+    this.lang = 'en';
     const n = nameTables(project, this.langKey);
     this.vars = n.vars;
     this.lists = n.lists;
@@ -186,8 +194,8 @@ class Scope {
     this.safeProcName = name => {
       const raw = String(name);
       if (this.procNames.has(raw)) return this.procNames.get(raw);
-      let s = raw.replace(/\s+/g, '_').replace(/[():,."'"`|\\[\]{}<>%#]/g, '') || '自定义块';
-      if (RESERVED.has(normWord(s))) s += '_块';
+  let s = raw.replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '') || 'custom_block';
+      if (RESERVED.has(normWord(s))) s += '_block';
       let final = s, i = 2;
       while ([...this.procNames.values()].includes(final)) final = `${s}${i++}`;
       this.procNames.set(raw, final);
@@ -200,7 +208,7 @@ class Scope {
       // loud (the 角色 head takes a quoted name, and bare names may hold spaces), so a name is only
       // rewritten when it genuinely cannot be written: it holds a quote character or a newline
       // (the string lexer has no escapes), or it is blank.
-      const s2 = raw.replace(/["'\r\n]/g, '_').trim() || '角色';
+      let s2 = raw.replace(/[^A-Za-z0-9_ ]/g, ' ').replace(/\s+/g, ' ').trim(); if (!s2 || /^\d/.test(s2)) s2 = 'Sprite' + (this._spriteSeq = (this._spriteSeq || 0) + 1);
       let final = s2, i = 2;
       while ([...this.spriteNames.values()].includes(final)) final = `${s2}${i++}`;
       this.spriteNames.set(raw, final);
@@ -298,6 +306,10 @@ function exprFromBlock(sc, id, minPrec) {
     return procCallOf(sc, blk).text;
   }
   if (blk.opcode === 'operator_not') {
+    const _op = blk.inputs && blk.inputs.OPERAND;
+    const _inner = _op && typeof _op[1] === 'string' ? sc.block[_op[1]] : null;
+    const _lit = _inner && boolLitOf(_inner);
+    if (_lit !== null) return _lit === 'True' ? 'False' : 'True';
     const operand = blk.inputs && blk.inputs.OPERAND;
     const inner = operand && typeof operand[1] === 'string' ? sc.block[operand[1]] : null;
     const neg = inner && NEGATED.get(inner.opcode);
@@ -307,8 +319,9 @@ function exprFromBlock(sc, id, minPrec) {
       const text = `${exprFromSlot(sc, inner.inputs[names[0]], p)} ${neg.sym} ${exprFromSlot(sc, inner.inputs[names[1]], p + 1)}`;
       return wrap(text, p, minPrec);
     }
-    return `非(${exprFromSlot(sc, operand, 0) || '假'})`;
+    return `not ${exprFromSlot(sc, operand, 2) || 'False'}`;
   }
+  if (boolLitOf(blk) !== null) return boolLitOf(blk);
   const inf = infixOf(blk.opcode);
   if (inf) {
     const names = inputNames(blk.opcode);
@@ -318,7 +331,7 @@ function exprFromBlock(sc, id, minPrec) {
     // without them 0 - (甲 - 1) would come back as (0 - 甲) - 1.
     const right = exprFromSlot(sc, blk.inputs && blk.inputs[names[1]], p + 1);
     const text = `${left} ${inf.sym} ${right}`;
-    return inf.boolop ? `(${text})` : wrap(text, p, minPrec);
+    return wrap(text, p, minPrec);
   }
   const e = BY_OP.get(blk.opcode);
   if (!e || e.hat) {
@@ -326,6 +339,22 @@ function exprFromBlock(sc, id, minPrec) {
     return q(`?${blk.opcode}`);
   }
   return `${aliasFor(e.spec, sc.langKey)}(${argList(sc, blk, e.spec)})`;
+}
+
+function boolLitOf(blk) {
+  if (!blk || blk.opcode !== 'operator_equals') return null;
+  const names = inputNames(blk.opcode);
+  const a = literalNum(blk.inputs && blk.inputs[names[0]]);
+  const b = literalNum(blk.inputs && blk.inputs[names[1]]);
+  if (a === 1 && b === 1) return 'True';
+  if (a === 1 && b === 0) return 'False';
+  return null;
+}
+
+function literalNum(slot) {
+  if (!Array.isArray(slot) || !Array.isArray(slot[1])) return null;
+  const n = Number(slot[1][1]);
+  return Number.isFinite(n) ? n : null;
 }
 
 function inputNames(opcode) {
@@ -339,15 +368,15 @@ function wrap(text, prec, minPrec) {
 
 const INFIX_BY_OP = new Map();
 for (const [sym, info] of Object.entries(INFIX_OPS)) {
-  if (!info.negate && !INFIX_BY_OP.has(info.op)) INFIX_BY_OP.set(info.op, sym);
+  if (!info.negate && (!INFIX_BY_OP.has(info.op) || (sym === '==' && INFIX_BY_OP.get(info.op) === '='))) INFIX_BY_OP.set(info.op, sym);
 }
-INFIX_BY_OP.set('operator_and', '与');
-INFIX_BY_OP.set('operator_or', '或');
+INFIX_BY_OP.set('operator_and', 'and');
+INFIX_BY_OP.set('operator_or', 'or');
 
 function infixOf(opcode) {
   if (!INFIX_BY_OP.has(opcode)) return null;
   const sym = INFIX_BY_OP.get(opcode);
-  return {sym, boolop: sym === '与' || sym === '或'};
+  return {sym, boolop: sym === 'and' || sym === 'or'};
 }
 
 // menu dropdown shadow blocks: opcode is MENU_SHADOW[kind].block and the value sits in its field.
@@ -392,7 +421,7 @@ function argList(sc, blk, spec) {
 
 function defaultArgFor(type) {
   if (type === 'num') return '0';
-  if (type === 'bool') return '假';
+  if (type === 'bool') return 'False';
   return '""';
 }
 
@@ -422,7 +451,13 @@ function procDefOf(sc, blk) {
   const cut = code.indexOf('%');
   const rawName = (cut < 0 ? code : code.slice(0, cut)).trim();
   const types = (code.slice(cut < 0 ? code.length : cut).match(/%[nsb]/g) || []).map(t => (t === '%b' ? 'bool' : t === '%s' ? 'str' : 'num'));
-  const params = ids.map((id, i) => ({id, name: names[i] || `参数${i + 1}`, type: types[i] || 'num'}));
+    let _pseq = 0;
+  const params = ids.map((id, i) => {
+    const rawP = String(names[i] || '');
+    const cleanP = rawP.replace(/[^A-Za-z0-9_]/g, '');
+    const pn = (cleanP && !/^\d/.test(cleanP) && !RESERVED.has(normWord(cleanP))) ? cleanP : ('arg' + (i + 1));
+    return {id, name: pn, type: types[i] || 'num'};
+  });
   return {rawName, name: sc.safeProcName(rawName), params, warp: String(mut.warp) === 'true', defId: null};
 }
 
@@ -513,7 +548,12 @@ function emitBlock(sc, lines, id, depth) {
   if (op === SETVAR) {
     const name = fieldVarName(sc, blk, 'VARIABLE');
     const value = exprFromSlot(sc, blk.inputs && blk.inputs.VALUE, 0);
-    lines.push(`${pad}${name} ← ${value || '""'}`);
+    const rhs = value || '""';
+    const plusPrefix = name + ' + ';
+    const minusPrefix = name + ' - ';
+    if (rhs.startsWith(plusPrefix)) lines.push(`${pad}${name} += ${rhs.slice(plusPrefix.length)}`);
+    else if (rhs.startsWith(minusPrefix)) lines.push(`${pad}${name} -= ${rhs.slice(minusPrefix.length)}`);
+    else lines.push(`${pad}${name} = ${rhs}`);
     return;
   }
   if (op === CHANGEVAR) {
@@ -522,12 +562,10 @@ function emitBlock(sc, lines, id, depth) {
     const neg = minusZero(sc, slot);
     if (neg) {
       const v = exprFromSlot(sc, neg, 0) || '1';
-      lines.push(sc.lang === 'en'
-        ? `${pad}${name} change by (0 - ${v})`
-        : `${pad}${name} ${changeWords(sc).dec} ${v}`);
+      lines.push(`${pad}${name} -= ${v}`);
       return;
     }
-    lines.push(`${pad}${name} ${changeWords(sc).inc} ${exprFromSlot(sc, slot, 0) || '1'}`);
+    lines.push(`${pad}${name} += ${exprFromSlot(sc, slot, 0) || '1'}`);
     return;
   }
 
@@ -571,7 +609,7 @@ function emitBlock(sc, lines, id, depth) {
   // ---- if / else: control_if_else is hidden in the catalog, so write it as 如果…否则
   if (op === 'control_if_else') {
     const e = BY_OP.get('control_if');
-    lines.push(`${pad}${aliasFor(e.spec, sc.langKey)} (${exprFromSlot(sc, blk.inputs.CONDITION, 0) || '假'}):`);
+    lines.push(`${pad}if ${exprFromSlot(sc, blk.inputs.CONDITION, 0) || 'False'}:`);
     emitBody(sc, lines, substackOf(sc, blk, 'SUBSTACK'), depth + 1);
     lines.push(`${pad}${elseWord(sc)}:`);
     emitBody(sc, lines, substackOf(sc, blk, 'SUBSTACK2'), depth + 1);
@@ -596,8 +634,13 @@ function emitBlock(sc, lines, id, depth) {
   } else if (spec.cblock || subName) {
     const args = argList(sc, blk, spec);
     const forever = op === 'control_forever';
-    if (forever) lines.push(`${pad}${foreverText(sc)}:`);
-    else lines.push(`${pad}${aliasFor(spec, sc.langKey)}${args ? ` (${args})` : ''}:`);
+    if (forever) lines.push(`${pad}forever:`);
+    else {
+      const name = aliasFor(spec, sc.langKey);
+      // Python style: conditions of if/while/repeat until without outer parentheses, with parentheses for C-blocks with other slots
+      const bareCond = (op === 'control_if' || op === 'control_while' || op === 'control_repeat_until') && args && !args.includes(', ');
+      lines.push(bareCond ? `${pad}${name} ${args}:` : `${pad}${name}${args ? `(${args})` : ''}:`);
+    }
     emitBody(sc, lines, substackOf(sc, blk, subName), depth + 1);
     for (const n of extraSubs) {
       lines.push(`${pad}${T(sc, `# 分支槽 ${n} 没有对应的伪代码写法，内容按顺序放在下面`, `# branch slot ${n} has no pseudocode form; its blocks follow in order`)}`);
@@ -698,7 +741,7 @@ function targetScripts(target) {
 }
 
 function pseudoFromProject(project, opts = {}) {
-  const lang = opts.lang || 'zh-Hans';
+  const lang = 'en';
   const sc = new Scope(project, {lang});
   const langKey = sc.langKey;
   const W = words => aliasFor({zh: [words[0]], en: [words[1]]}, langKey);

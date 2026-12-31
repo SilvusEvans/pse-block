@@ -212,8 +212,9 @@ async function openFile () {
 // Chinese has no \b word boundary, so only a keyword at the start of the line counts, and it must
 // not be immediately followed by a Latin letter or digit.
 // Header keywords cover four languages: 角色/舞台/sprite/stage/スプライト/ステージ.
-const HEAD_RE = /^([ \t]*)(角色|舞台|sprite|stage|スプライト|ステージ)/i;
-const STAGE_HEAD_RE = /舞台|stage|ステージ/i;
+// Pseudocode headers are English-only; media keywords are also emitted in English regardless of UI language.
+const HEAD_RE = /^([ \t]*)(sprite|stage)/i;
+const STAGE_HEAD_RE = /^stage$/i;
 
 function headLine (line) {
   const m = HEAD_RE.exec(line);
@@ -244,7 +245,7 @@ function mediaLines (items, isStage, indent) {
   for (const it of items) {
     if (seen.has(it.kind + '|' + it.rel)) continue;
     seen.add(it.kind + '|' + it.rel);
-    const word = it.kind === 'sound' ? t('word.sound') : (isStage ? t('word.backdrop') : t('word.costume'));
+    const word = it.kind === 'sound' ? 'sound' : (isStage ? 'backdrop' : 'costume');
     out.push(indent + word + ' "' + it.rel + '"');
   }
   return out;
@@ -255,7 +256,7 @@ function applyMedia (items) {
   const body = mediaLines(items, anchor.isStage, anchor.indent);
   if (!body.length) return 0;
   const lines = codeEl.value.split('\n');
-  if (anchor.fresh) lines.unshift(t('word.stage') + ':', ...body);
+  if (anchor.fresh) lines.unshift('stage:', ...body);
   else lines.splice(anchor.line, 0, ...body);
   codeEl.value = lines.join('\n');
   const through = anchor.fresh ? body.length + 1 : anchor.line + body.length;
