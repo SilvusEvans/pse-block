@@ -157,7 +157,7 @@ reference for all four languages, generated from the same tables the compiler re
 | `npm run start` | Electron desktop app. |
 | `npm run compile -- <in.pseudo> -o <out.sb3>` | CLI compile. Options: `--json`, `--parse-check`, `--no-validate`, `--base-dir dir`, `--lang zh-Hans\|zh-Hant\|en\|ja`. Pass a `.sb3` input to decompile back to `.pseudo` (`--no-media` skips media export). |
 | `npm run mcp` / `npm run mcp:selftest` | Run the MCP stdio server / run its standalone smoke check (see [docs/mcp.md](docs/mcp.md)). |
-| `npm test` | 68 tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution, i18n equivalence. |
+| `npm test` | 120 tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution, i18n equivalence, MCP tools. |
 | `npm run check-catalog` | Verifies the block metadata against the `scratch-blocks` / `scratch-vm` sources in `.ref/`. |
 | `npm run smoke` | 52 end-to-end assertions in a real Electron window (needs a desktop session). |
 | `npm run extract-catalog` / `extract-extensions` | Regenerate `src/core/generated-*.json` from `.ref/`. |

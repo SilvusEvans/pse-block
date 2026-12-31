@@ -388,14 +388,14 @@ export const MONITOR_MODE_VALUES = [...new Set(Object.values(MONITOR_MODE))];
 export const MONITOR_LABELS = Object.keys(MONITOR_MODE).filter(k => /[一-鿿]/.test(k)).join('、');
 
 export const HATS = {
-  event_whenflagclicked: {zh: ['当绿旗被点击', '绿旗'], en: ['when green flag clicked'], params: []},
-  event_whenbroadcastreceived: {zh: ['当收到'], en: ['when I receive'], params: [['@BROADCAST_OPTION', 'broadcast']]},
-  event_whenkeypressed: {zh: ['当按键按下', '当按键', '按键'], en: ['when key pressed'], params: [['@KEY_OPTION', 'menu:key']]},
-  event_whenthisspriteclicked: {zh: ['当角色被点击'], en: ['when this sprite clicked'], params: []},
-  event_whenstageclicked: {zh: ['当舞台被点击'], en: ['when stage clicked'], params: []},
-  event_whenbackdropswitchesto: {zh: ['当背景换成'], en: ['when backdrop switches'], params: [['BACKDROP', 'menu:backdrop']]},
-  event_whengreaterthan: {zh: ['当大于'], en: ['when timer greater than'], params: [['@WHENGREATERTHANMENU', 'menu:current'], ['VALUE', 'num']]},
-  event_whentouchingobject: {zh: ['当碰到'], en: ['when touching object'], params: [['TOUCHINGOBJECTMENU', 'menu:touchinghat']]}
+  event_whenflagclicked: {zh: ['当绿旗被点击', '绿旗'], en: ['when green flag clicked'], hat: true, params: []},
+  event_whenbroadcastreceived: {zh: ['当收到'], en: ['when I receive'], hat: true, params: [['@BROADCAST_OPTION', 'broadcast']]},
+  event_whenkeypressed: {zh: ['当按键按下', '当按键', '按键'], en: ['when key pressed'], hat: true, params: [['@KEY_OPTION', 'menu:key']]},
+  event_whenthisspriteclicked: {zh: ['当角色被点击'], en: ['when this sprite clicked'], hat: true, params: []},
+  event_whenstageclicked: {zh: ['当舞台被点击'], en: ['when stage clicked'], hat: true, params: []},
+  event_whenbackdropswitchesto: {zh: ['当背景换成'], en: ['when backdrop switches'], hat: true, params: [['BACKDROP', 'menu:backdrop']]},
+  event_whengreaterthan: {zh: ['当大于'], en: ['when timer greater than'], hat: true, params: [['@WHENGREATERTHANMENU', 'menu:current'], ['VALUE', 'num']]},
+  event_whentouchingobject: {zh: ['当碰到'], en: ['when touching object'], hat: true, params: [['TOUCHINGOBJECTMENU', 'menu:touchinghat']]}
 };
 
 // Merge the 繁體中文 / 日本語 aliases and menu labels into the tables above (append only; zh/en/labels untouched).
