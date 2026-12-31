@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {callTool, TOOL_DEFINITIONS} from '../src/mcp/tools.js';
+import {callTool, TOOL_DEFINITIONS, McpToolError} from '../src/mcp/tools.js';
+import JSZip from 'jszip';
 import {createMcpServer, LATEST_PROTOCOL_VERSION} from '../src/mcp/server.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -142,6 +143,215 @@ test('list_blocks schema matches implementation for limit (1-200, 0 rejected)', 
   assert.equal(tooBig.err?.code || tooBig.payload?.code, 'INVALID_PARAMS');
   const ok = await callTool('list_blocks', {limit: 1});
   assert.equal(ok.payload.returned, 1);
+});
+
+// Build a minimal valid .sb3 ZIP for error-path tests (optionally corrupt project.json or omit an asset).
+async function makeTestSb3({badJson = false, missingAsset = false} = {}) {
+  const zip = new JSZip();
+  const md5ext = 'd41d8cd98f00b204e9800998ecf8427e.png';
+  const project = {
+    targets: [{
+      isStage: true, name: 'Stage', variables: {}, lists: {}, broadcasts: {}, blocks: {},
+      costumes: [{name: 'backdrop1', md5ext, dataFormat: 'png', rotationCenterX: 0, rotationCenterY: 0, rotationX: 0, rotationY: 0, scale: 1}],
+      currentCostume: 0, sounds: [], volume: 100, layerOrder: 0, tempo: 60,
+      videoTransparency: 50, videoState: 'on', textToSpeechLanguage: null
+    }],
+    monitors: [], extensions: [], meta: {semver: '3.0.0', vm: '0.2.0', agent: ''}
+  };
+  zip.file('project.json', badJson ? '{not json' : JSON.stringify(project));
+  if (!missingAsset) zip.file(md5ext, Buffer.from('fake-png'));
+  return zip.generateAsync({type: 'nodebuffer'});
+}
+
+async function expectToolError(fn, code) {
+  let err;
+  try { await fn(); } catch (e) { err = e; }
+  assert.ok(err instanceof McpToolError, `expected McpToolError(${code}), got ${err && err.name}`);
+  assert.equal(err.code, code);
+  return err;
+}
+
+test('findSpecByOp covers aliased opcodes so get_block and list_blocks agree with the compiler', async () => {
+  for (const [op, params] of [
+    ['control_wait_until', ['CONDITION']],
+    ['control_for_each', ['@VARIABLE', 'VALUE']],
+    ['sound_setvolumeto', ['VOLUME']]
+  ]) {
+    const b = await callTool('get_block', {op, lang: 'zh-Hans'});
+    assert.equal(b.payload.op, op);
+    assert.deepEqual(b.payload.params.map(p => p.name), params);
+    assert.ok(b.payload.syntaxExample.includes('('), `${op} example has call syntax`);
+  }
+  const each = await callTool('list_blocks', {query: 'control_for_each', lang: 'zh-Hans'});
+  assert.equal(each.payload.blocks.length, 1);
+  assert.deepEqual(each.payload.blocks[0].params.map(p => p.name), ['@VARIABLE', 'VALUE']);
+  assert.equal(each.payload.blocks[0].substack, 'SUBSTACK');
+  assert.match(each.payload.blocks[0].syntaxExample, /^for each\(/);
+});
+
+test('non-strict menus expose English DSL options and syntaxExample uses valid English values', async () => {
+  const cases = [
+    ['control_stop', 'all', 'all'],
+    ['sensing_touchingobject', 'mouse-pointer', '_mouse_'],
+    ['event_whengreaterthan', 'timer', 'TIMER'],
+    ['motion_goto', 'mouse-pointer', '_mouse_'],
+    ['control_create_clone_of', 'myself', '_myself_']
+  ];
+  for (const [op, enValue, rawValue] of cases) {
+    const b = await callTool('get_block', {op, lang: 'zh-Hans'});
+    const menu = b.payload.params.find(p => p.menu)?.menu;
+    assert.ok(menu, `${op} has a menu param`);
+    assert.equal(menu.strict, false);
+    assert.ok(menu.options.some(o => o.dslValue === enValue), `${op} lists ${enValue}`);
+    if (rawValue) assert.ok(menu.options.some(o => o.scratchValue === rawValue), `${op} maps to ${rawValue}`);
+    assert.ok(menu.options.every(o => !/[\u3040-\u30ff\u3400-\u9fff]/.test(o.dslValue)), 'dslValue for English label is English');
+  }
+  const stop = await callTool('get_block', {op: 'control_stop', lang: 'zh-Hans'});
+  assert.equal(stop.payload.syntaxExample, 'stop("all")');
+  const compiled = await callTool('compile_pseudo', {source: 'stage:\n  when green flag clicked:\n    stop("all")', lang: 'en'});
+  assert.equal(compiled.payload.ok, true, compiled.payload.error);
+});
+
+test('strict menus are never truncated to 80 items and cover every English dslValue', async () => {
+  const {MENU_SHADOW} = await import('../src/core/catalog.js');
+  for (const [op, kind] of [
+    ['music_playDrumForBeats', 'drum'],
+    ['music_setInstrument', 'instrument'],
+    ['sensing_keypressed', 'key'],
+    ['looks_seteffectto', 'effect'],
+    ['operator_mathop', 'mathop']
+  ]) {
+    const b = await callTool('get_block', {op, lang: 'zh-Hans'});
+    const menu = b.payload.params.find(p => p.menu)?.menu;
+    assert.equal(menu.strict, true);
+    const values = Object.keys(MENU_SHADOW[kind].values);
+    assert.ok(menu.options.length >= Math.min(80, values.length), `${kind} is not truncated at 80 (${menu.options.length} options)`);
+    assert.ok(new Set(menu.options.map(o => o.dslValue)).size === menu.options.length, 'no duplicate dslValue');
+    for (const v of values) {
+      if (!/[\u3040-\u30ff\u3400-\u9fff]/.test(v)) {
+        assert.ok(menu.options.some(o => o.dslValue === v), `${kind} keeps legal value ${v}`);
+      }
+    }
+  }
+  const enDrum = await callTool('get_block', {op: 'music_playDrumForBeats', lang: 'en'});
+  assert.ok(enDrum.payload.params[0].menu.options.some(o => o.dslValue === '(1) Snare Drum'));
+  for (const src of [
+    'stage:\n  when green flag clicked:\n    play drum("(1) Snare Drum", 10)',
+    'stage:\n  when green flag clicked:\n    set instrument("(1) Piano")',
+    'stage:\n  when green flag clicked:\n    set effect("color", 10)',
+    'stage:\n  when green flag clicked:\n    if (key pressed("space")):\n      wait(0.1)'
+  ]) {
+    const c = await callTool('compile_pseudo', {source: src, lang: 'en'});
+    assert.equal(c.payload.ok, true, `${src} compiles: ${c.payload.error}`);
+  }
+});
+
+test('syntaxExample is always English and compiles for menus, booleans, hats and c-blocks regardless of lang', async () => {
+  const enEffect = await callTool('get_block', {op: 'looks_seteffectto', lang: 'en'});
+  assert.equal(enEffect.payload.syntaxExample, 'set effect("color", 10)');
+  const enIf = await callTool('get_block', {op: 'control_if', lang: 'en'});
+  assert.equal(enIf.payload.syntaxExample, 'if(mouse down):');
+  const zhHantEffect = await callTool('get_block', {op: 'looks_seteffectto', lang: 'zh-Hant'});
+  assert.equal(zhHantEffect.payload.syntaxExample, enEffect.payload.syntaxExample, 'syntaxExample stays English under zh-Hant');
+  const jaKey = await callTool('get_block', {op: 'sensing_keypressed', lang: 'ja'});
+  assert.match(jaKey.payload.syntaxExample, /^key pressed\(/);
+
+  const hat = await callTool('get_block', {op: 'event_whengreaterthan', lang: 'zh-Hans'});
+  assert.match(hat.payload.syntaxExample, /^when timer greater than\("timer", 10\):$/);
+  for (const [op, lang, wrap] of [
+    ['control_stop', 'zh-Hans', false],
+    ['control_stop', 'en', false],
+    ['control_if', 'en', true],
+    ['control_wait_until', 'zh-Hans', false],
+    ['looks_seteffectto', 'ja', false],
+    ['music_playDrumForBeats', 'zh-Hans', false],
+    ['music_setInstrument', 'en', false],
+    ['control_for_each', 'zh-Hans', true]
+  ]) {
+    const b = await callTool('get_block', {op, lang});
+    const ex = b.payload.syntaxExample;
+    const src = wrap
+      ? `stage:\n  var item = 0\n  when green flag clicked:\n    ${ex}\n      wait(0.1)\n`
+      : (b.payload.kind === 'hat' ? `stage:\n  ${ex}\n    wait(0.1)\n` : `stage:\n  ${ex}\n`);
+    const c = await callTool('compile_pseudo', {source: src, lang: 'en'});
+    assert.equal(c.payload.ok, true, `${lang} ${op} example "${ex}" compiles: ${c.payload.error}`);
+  }
+});
+
+test('all 9 hat blocks are classified as hat and their examples end with a colon', async () => {
+  const hats = await callTool('list_blocks', {kind: 'hat', limit: 200, lang: 'zh-Hans'});
+  assert.equal(hats.payload.total, 9);
+  assert.equal(hats.payload.returned, 9);
+  for (const b of hats.payload.blocks) {
+    assert.equal(b.kind, 'hat');
+    assert.ok(b.syntaxExample.endsWith(':'), `${b.op} example ends with colon`);
+  }
+  const hat = await callTool('get_block', {op: 'event_whenflagclicked', lang: 'zh-Hans'});
+  assert.equal(hat.payload.kind, 'hat');
+  await assert.rejects(() => callTool('get_block', {name: '当绿旗被点击', lang: 'zh-Hans'}), e => e.code === 'BLOCK_NOT_FOUND');
+  const byName = await callTool('get_block', {name: 'when green flag clicked', lang: 'zh-Hans'});
+  assert.equal(byName.payload.kind, 'hat');
+});
+
+test('compile_pseudo validates parameter types and checks the output extension before creating directories', async () => {
+  const src = 'stage:\n  when green flag clicked:\n    move steps(1)';
+  await expectToolError(() => callTool('compile_pseudo', {source: src, skipValidate: 'false'}), 'INVALID_PARAMS');
+  await expectToolError(() => callTool('compile_pseudo', {source: src, parseCheck: 'false'}), 'INVALID_PARAMS');
+  await expectToolError(() => callTool('compile_pseudo', {source: src, baseDir: 123}), 'INVALID_PARAMS');
+  await expectToolError(() => callTool('compile_pseudo', {source: src, outputPath: 123}), 'INVALID_PARAMS');
+  const neverDir = path.join(TMP, 'never-created-by-bad-extension');
+  await expectToolError(() => callTool('compile_pseudo', {source: src, outputPath: path.join(neverDir, 'x.txt')}), 'INVALID_FILE_TYPE');
+  assert.equal(fs.existsSync(neverDir), false, 'extension error must not create parent directories');
+});
+
+test('inspect_sb3 reports invalid project.json as INVALID_SB3', async () => {
+  const badZip = await makeTestSb3({badJson: true});
+  const err = await expectToolError(() => callTool('inspect_sb3', {sb3Base64: badZip.toString('base64')}), 'INVALID_SB3');
+  assert.match(err.message, /project\.json/);
+});
+
+test('decompile_sb3 and inspect_sb3 set isError=true whenever ok=false', async () => {
+  const zip = await makeTestSb3({missingAsset: true});
+  const b64 = zip.toString('base64');
+  for (const tool of ['decompile_sb3', 'inspect_sb3']) {
+    const r = await callTool(tool, {sb3Base64: b64, lang: 'zh-Hans'});
+    assert.equal(r.payload.ok, false);
+    assert.ok(r.payload.problems.length > 0);
+    assert.equal(r.isError, true, `${tool} isError reflects problems`);
+  }
+  const good = await callTool('inspect_sb3', {sb3Base64: (await makeTestSb3()).toString('base64')});
+  assert.equal(good.payload.ok, true);
+  assert.equal(good.isError, false);
+});
+
+test('readSb3Input requires exactly one of sb3Path / sb3Base64 and validates Base64 strictly', async () => {
+  const zip = await makeTestSb3();
+  const b64 = zip.toString('base64');
+  const file = path.join(TMP, 'input-choice.sb3');
+  fs.writeFileSync(file, zip);
+  await expectToolError(() => callTool('inspect_sb3', {sb3Path: file, sb3Base64: b64}), 'INVALID_PARAMS');
+  await expectToolError(() => callTool('inspect_sb3', {}), 'INVALID_PARAMS');
+  await expectToolError(() => callTool('inspect_sb3', {sb3Base64: '!!!' + b64}), 'INVALID_BASE64');
+  const ok = await callTool('inspect_sb3', {sb3Base64: b64});
+  assert.equal(ok.payload.ok, true);
+  assert.equal(ok.isError, false);
+});
+
+test('assetDir must be a relative subdirectory so exported media is written where pseudo references it', async () => {
+  const sb3File = path.join(TMP, 'asset-dir.sb3');
+  await callTool('compile_pseudo', {source: fs.readFileSync(path.join(REPO, 'examples/hello-en.pseudo'), 'utf8'), outputPath: sb3File, lang: 'zh-Hans'});
+  const outPseudo = path.join(TMP, 'asset-dir-out', 'hello.pseudo');
+  await expectToolError(() => callTool('decompile_sb3', {sb3Path: sb3File, outputPath: outPseudo, assetDir: '../outside'}), 'INVALID_PARAMS');
+  await expectToolError(() => callTool('decompile_sb3', {sb3Path: sb3File, outputPath: outPseudo, assetDir: path.join(REPO, 'assets')}), 'INVALID_PARAMS');
+  const dc = await callTool('decompile_sb3', {sb3Path: sb3File, outputPath: outPseudo, assetDir: 'media/nested', lang: 'zh-Hans'});
+  assert.equal(dc.payload.ok, true);
+  assert.ok(dc.payload.mediaWritten > 0);
+  for (const f of dc.payload.mediaFiles) {
+    assert.ok(f.startsWith('media/nested/'));
+    assert.equal(fs.existsSync(path.join(path.dirname(outPseudo), f)), true, `${f} written`);
+  }
+  const re = await callTool('compile_pseudo', {source: dc.payload.pseudo, baseDir: path.dirname(outPseudo), lang: 'zh-Hans'});
+  assert.equal(re.payload.ok, true, re.payload.error);
 });
 
 test('real stdio process: newline-delimited JSON-RPC round trip over child stdin/stdout, stdout never polluted', async () => {

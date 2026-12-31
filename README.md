@@ -139,7 +139,7 @@ Rules that bite:
 | `npm run start` | Electron desktop app. |
 | `npm run compile -- <in.pseudo> -o <out.sb3>` | CLI compile. Options: `--json`, `--parse-check`, `--no-validate`, `--base-dir dir`, `--lang zh-Hans\|zh-Hant\|en\|ja`. Pass a `.sb3` input to decompile back to `.pseudo` (`--no-media` skips media export). |
 | `npm run mcp` / `npm run mcp:selftest` | Run the MCP stdio server / run its standalone smoke check (see [docs/mcp.md](docs/mcp.md)). |
-| `npm test` | English-only pseudocode + MCP unit tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution. |
+| `npm test` | English-only pseudocode + MCP unit tests: block-shape assertions, `scratch-parser` schema checks, real `scratch-vm` execution, MCP contract. |
 | `npm run check-catalog` | Verifies the block metadata against the `scratch-blocks` / `scratch-vm` sources in `.ref/`. |
 | `node scripts/check-mcp-catalog.mjs` | Extra catalog/MCP checks: tool schemas, `op` <-> `get_block` round-trip, `hat:true`, English-only menus and aliases. |
 | `npm run smoke` | 52 end-to-end assertions in a real Electron window (needs a desktop session). |

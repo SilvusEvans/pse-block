@@ -46,6 +46,17 @@ function requireString(value, field) {
   return value;
 }
 
+function requireOptionalString(value, field) {
+  if (value === undefined || value === null) return undefined;
+  return requireString(value, field);
+}
+
+function requireBoolean(value, field) {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== 'boolean') throw new McpToolError(`参数 ${field} 必须是布尔值`, 'INVALID_PARAMS');
+  return value;
+}
+
 function existingFile(filePath, label = '文件') {
   const p = requireString(filePath, label);
   const abs = path.resolve(p);
@@ -55,13 +66,34 @@ function existingFile(filePath, label = '文件') {
   return abs;
 }
 
-function prepareOutputFile(outputPath) {
+function resolveOutputFile(outputPath, ext) {
   const abs = path.resolve(requireString(outputPath, 'outputPath'));
+  // Validate the extension before touching the filesystem so rejected calls never leave empty directories.
+  if (!abs.toLowerCase().endsWith(ext.toLowerCase())) {
+    throw new McpToolError(`outputPath 扩展名应为 ${ext}：${abs}`, 'INVALID_FILE_TYPE');
+  }
   if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) {
     throw new McpToolError(`输出路径是目录，不能写入文件：${abs}`, 'OUTPUT_IS_DIRECTORY');
   }
+  return abs;
+}
+
+function prepareOutputFile(outputPath, ext) {
+  const abs = resolveOutputFile(outputPath, ext);
   fs.mkdirSync(path.dirname(abs), {recursive: true});
   return abs;
+}
+
+function validateAssetDir(value) {
+  const s = requireString(value, 'assetDir');
+  if (path.isAbsolute(s) || /^[a-zA-Z]:/.test(s) || /^[\\/]/.test(s)) {
+    throw new McpToolError(`assetDir 必须是输出目录下的相对子目录：${s}`, 'INVALID_PARAMS');
+  }
+  const parts = s.split(/[\\/]/);
+  if (parts.some(p => p === '..' || p === '.' || p === '')) {
+    throw new McpToolError(`assetDir 必须是输出目录下的相对子目录，不能包含 ".."：${s}`, 'INVALID_PARAMS');
+  }
+  return parts.join('/');
 }
 
 function safeWriteFile(file, data) {
@@ -117,8 +149,8 @@ export const TOOL_DEFINITIONS = [
         sb3Path: {type: 'string', description: '本地 .sb3 文件路径（与 sb3Base64 二选一）'},
         sb3Base64: {type: 'string', description: 'Base64 编码的 .sb3 内容（与 sb3Path 二选一）'},
         outputPath: {type: 'string', description: '可选：输出 .pseudo 文件路径；父目录下会写入引用的素材文件'},
-        lang: {type: 'string', enum: ['en'], description: '输出伪代码语言固定为英文（Python 风格），参数仅为向后兼容保留'},
-        assetDir: {type: 'string', description: '伪代码中素材路径的子目录名，默认 assets'},
+        lang: {type: 'string', enum: LANGS, description: '诊断消息语言（输出伪代码固定为英文 Python 风格）'},
+        assetDir: {type: 'string', description: '伪代码中素材路径的相对子目录名（不能包含 ".." 或绝对路径），默认 assets'},
         includeMedia: {type: 'boolean', description: '写文件时是否同时导出素材，默认 true'},
         includeBase64: {type: 'boolean', description: '是否在返回中附带完整 .sb3 Base64（字段 sb3Base64，通常无需开启）'}
       }
@@ -185,26 +217,50 @@ const KIND_MAP = new Map([
 
 const KIND_KEY = {'帽子': 'hat', '执行': 'stack', 'C形': 'cblock', '报值': 'reporter', '布尔': 'boolean'};
 
+// All valid DSL spellings of a menu, in a deterministic order: the base (English) labels first,
+// then the localized labels of the other languages, then any remaining keys of menu.values.
+// Every key of menu.values is included (no truncation), so a strict menu's returned options are
+// exactly the values the compiler accepts, and every language gets its own localized choices.
+function menuOptions(menu, lang = 'zh-Hans') {
+  const values = menu.values || {};
+  if (!Object.keys(values).length) return [];
+  const byLang = Object.fromEntries(LANGS.map(l => [l, menuLabelsFor(menu, l)]));
+  const base = byLang.en.length ? byLang.en : Object.keys(values);
+  const ordered = [];
+  const seen = new Set();
+  const add = label => {
+    if (seen.has(label) || !Object.prototype.hasOwnProperty.call(values, label)) return;
+    seen.add(label);
+    ordered.push({label: String(label), dslValue: String(label), scratchValue: values[label]});
+  };
+  // Menus without i18n[lang] (stop, touching, current, …) store localized spellings only in
+  // menu.values. Pick the first spelling of each Scratch value as its localized representative,
+  // which gives 全部 / 鼠标指针 / 计时器 for zh-Hans and all / mouse-pointer / timer for en.
+  const derived = !byLang[lang].length
+    ? Object.keys(values).filter(label => {
+      const sv = values[label];
+      return Object.entries(values).find(([k, v]) => v === sv)[0] === label;
+    })
+    : [];
+  // Start with the requested language's labels (falling back to the Simplified-Chinese labels
+  // for static menus without i18n[lang]), then the base English labels, then the other
+  // languages, and finally any raw/numeric keys in menu.values. Every legal DSL spelling is included.
+  // English-only pseudocode: expose English labels plus non-CJK raw/numeric keys from menu.values
+  // (e.g. '10' for mouse button or instrument numbers); never non-English aliases that the compiler rejects.
+  const CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
+  const primary = byLang.en.length ? byLang.en : (menu.labels?.length ? menu.labels.filter(l => !CJK.test(l)) : derived.filter(l => !CJK.test(l)));
+  for (const label of [...primary, ...base]) add(label);
+  for (const label of Object.keys(values)) {
+    if (!CJK.test(label)) add(label);
+  }
+  return ordered;
+}
+
 function menuDetail(menuKind, lang) {
   const menu = MENU_SHADOW[menuKind];
   if (!menu) return {kind: menuKind, strict: true, options: [], note: '菜单类型未在 MENU_SHADOW 注册'};
-  const labels = menuLabelsFor(menu, lang);
-  // Map labels back to the exact DSL-accepted spelling and raw Scratch value.
-  const options = labels.map(label => ({
-    label: String(label),
-    dslValue: String(label),
-    scratchValue: menu.values && Object.prototype.hasOwnProperty.call(menu.values, label) ? menu.values[label] : String(label)
-  }));
-  // Include raw English values too when they are valid DSL spellings and were not already listed.
-  if (menu.values) {
-    const seen = new Set(options.map(o => o.dslValue));
-    for (const [k, v] of Object.entries(menu.values)) {
-      if (!seen.has(k) && typeof k === 'string') {
-        // Only add base English keys (ASCII) as secondary aliases to keep output compact.
-        if (/^[\x20-\x7e]+$/.test(k) && options.length < 80) options.push({label: k, dslValue: k, scratchValue: v});
-      }
-    }
-  }
+  const options = menuOptions(menu, lang);
+  const preferred = menuLabelsFor(menu, 'en');
   return {
     kind: menuKind,
     strict: !!menu.strict,
@@ -212,8 +268,16 @@ function menuDetail(menuKind, lang) {
     isField: !!menu.isField || !menu.block,
     block: menu.block || null,
     field: menu.field || null,
-    options
+    options,
+    ...(preferred.length ? {preferredOptions: preferred} : {})
   };
+}
+
+function firstMenuValue(menuKind, lang) {
+  const menu = MENU_SHADOW[menuKind];
+  if (!menu) return null;
+  const options = menuOptions(menu, lang);
+  return options[0]?.dslValue || null;
 }
 
 function paramDetail(p, lang) {
@@ -236,9 +300,11 @@ function paramDetail(p, lang) {
 
 function findSpecByOp(op) {
   if (OPS[op]) return {key: op, op: specOf(op)?.op || op, spec: OPS[op]};
+  const opHit = Object.entries(OPS).find(([, s]) => (s.op || '') === op);
+  if (opHit) return {key: opHit[0], op, spec: opHit[1]};
   if (HATS[op]) return {key: op, op, spec: HATS[op]};
-  const hit = Object.entries(HATS).find(([, s]) => (s.op || '') === op);
-  if (hit) return {key: hit[0], op, spec: hit[1]};
+  const hatHit = Object.entries(HATS).find(([, s]) => (s.op || '') === op);
+  if (hatHit) return {key: hatHit[0], op, spec: hatHit[1]};
   return null;
 }
 
@@ -256,23 +322,29 @@ function findSpecByAlias(name) {
   return null;
 }
 
+function isStrictBase64(s) {
+  const compact = s.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(compact) || compact.length % 4 !== 0) return false;
+  return Buffer.from(compact, 'base64').toString('base64') === compact;
+}
+
 async function readSb3Input(args) {
   const a = requireObject(args);
-  if (a.sb3Path !== undefined && a.sb3Path !== null) {
+  const hasPath = a.sb3Path !== undefined && a.sb3Path !== null;
+  const hasBase64 = a.sb3Base64 !== undefined && a.sb3Base64 !== null;
+  if (hasPath === hasBase64) throw new McpToolError('必须且只能提供 sb3Path 或 sb3Base64 其中之一', 'INVALID_PARAMS');
+  if (hasPath) {
     const file = existingFile(a.sb3Path, 'sb3Path');
     if (!/\.sb3$/i.test(file)) throw new McpToolError(`sb3Path 扩展名应为 .sb3：${file}`, 'INVALID_FILE_TYPE');
     return {buffer: fs.readFileSync(file), filePath: file};
   }
-  if (a.sb3Base64 !== undefined && a.sb3Base64 !== null) {
-    const s = requireString(a.sb3Base64, 'sb3Base64');
-    let buf;
-    try { buf = Buffer.from(s, 'base64'); } catch { throw new McpToolError('sb3Base64 不是有效的 Base64', 'INVALID_BASE64'); }
-    if (!buf.length || buf[0] !== 0x50 || buf[1] !== 0x4b) {
-      throw new McpToolError('sb3Base64 解码后不是 .sb3 ZIP 文件', 'INVALID_SB3');
-    }
-    return {buffer: buf, filePath: null};
+  const s = requireString(a.sb3Base64, 'sb3Base64');
+  if (!isStrictBase64(s)) throw new McpToolError('sb3Base64 不是有效的 Base64', 'INVALID_BASE64');
+  const buf = Buffer.from(s.replace(/\s+/g, ''), 'base64');
+  if (!buf.length || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+    throw new McpToolError('sb3Base64 解码后不是 .sb3 ZIP 文件', 'INVALID_SB3');
   }
-  throw new McpToolError('必须提供 sb3Path 或 sb3Base64 其中之一', 'MISSING_INPUT');
+  return {buffer: buf, filePath: null};
 }
 
 export async function callTool(name, rawArgs = {}) {
@@ -292,16 +364,22 @@ export async function callTool(name, rawArgs = {}) {
         source = fs.readFileSync(sourcePath, 'utf8');
       }
       const lang = resolveLang(args.lang, 'en');
-      const baseDir = args.baseDir ? path.resolve(args.baseDir) : (sourcePath ? path.dirname(sourcePath) : process.cwd());
-      if (args.baseDir && (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory())) {
+      const skipValidate = requireBoolean(args.skipValidate, 'skipValidate');
+      const parseCheckRequested = requireBoolean(args.parseCheck, 'parseCheck');
+      const baseDirStr = requireOptionalString(args.baseDir, 'baseDir');
+      const outputPathStr = requireOptionalString(args.outputPath, 'outputPath');
+      const dest = outputPathStr !== undefined ? resolveOutputFile(outputPathStr, '.sb3') : null;
+      const baseDir = baseDirStr !== undefined ? path.resolve(baseDirStr) : (sourcePath ? path.dirname(sourcePath) : process.cwd());
+      if (baseDirStr !== undefined && (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory())) {
         throw new McpToolError(`baseDir 目录不存在：${baseDir}`, 'FILE_NOT_FOUND');
       }
       let result;
       try {
-        result = await buildFromSource(source, {skipValidate: !!args.skipValidate, lang, baseDir});
+        result = await buildFromSource(source, {skipValidate, lang, baseDir});
       } catch (e) {
         const payload = {
           ok: false,
+          code: 'COMPILE_FAILED',
           error: e.message || String(e),
           line: e.line || 0,
           warnings: [],
@@ -312,14 +390,13 @@ export async function callTool(name, rawArgs = {}) {
       }
       const ok = result.problems.length === 0;
       let savedTo = null;
-      if (ok && args.outputPath !== undefined && args.outputPath !== null) {
-        const dest = prepareOutputFile(args.outputPath);
-        if (!/\.sb3$/i.test(dest)) throw new McpToolError(`outputPath 扩展名应为 .sb3：${dest}`, 'INVALID_FILE_TYPE');
+      if (ok && dest !== null) {
+        prepareOutputFile(outputPathStr, '.sb3');
         safeWriteFile(dest, result.buffer);
         savedTo = dest;
       }
       let parseCheck = null;
-      if (args.parseCheck) {
+      if (parseCheckRequested) {
         try { parseCheck = await runParseCheck(result.buffer); }
         catch (e) { parseCheck = {ok: false, error: e.message || String(e)}; }
       }
@@ -342,7 +419,11 @@ export async function callTool(name, rawArgs = {}) {
     case 'decompile_sb3': {
       const {buffer, filePath} = await readSb3Input(args);
       const lang = resolveLang(args.lang, 'en');
-      const assetDir = args.assetDir === undefined ? 'assets' : requireString(args.assetDir, 'assetDir');
+      const assetDir = args.assetDir === undefined ? 'assets' : validateAssetDir(args.assetDir);
+      const includeMedia = args.includeMedia === undefined ? true : requireBoolean(args.includeMedia, 'includeMedia');
+      const includeBase64 = requireBoolean(args.includeBase64, 'includeBase64');
+      const outputPathStr = requireOptionalString(args.outputPath, 'outputPath');
+      const dest = outputPathStr !== undefined ? resolveOutputFile(outputPathStr, '.pseudo') : null;
       let dc;
       try {
         dc = await decompileSb3(buffer, {lang: 'en', assetDir});
@@ -351,28 +432,29 @@ export async function callTool(name, rawArgs = {}) {
       }
       let savedTo = null;
       let mediaWritten = 0;
-      if (args.outputPath !== undefined && args.outputPath !== null) {
-        const dest = prepareOutputFile(args.outputPath);
-        if (!/\.pseudo$/i.test(dest)) throw new McpToolError(`outputPath 扩展名应为 .pseudo：${dest}`, 'INVALID_FILE_TYPE');
+      if (dest !== null) {
+        prepareOutputFile(outputPathStr, '.pseudo');
         safeWriteFile(dest, Buffer.from(dc.pseudo, 'utf8'));
         savedTo = dest;
-        if (args.includeMedia !== false) {
-          const destDir = path.dirname(dest);
+        if (includeMedia) {
+          // Every referenced asset must be written where the pseudocode says it is,
+          // otherwise the exported .pseudo cannot be recompiled.
           for (const m of dc.media) {
-            const mf = path.resolve(destDir, m.file);
-            if (!mf.startsWith(destDir + path.sep)) continue; // guard path traversal in zip names
+            const mf = path.resolve(path.dirname(dest), m.file);
+            if (!mf.startsWith(path.dirname(dest) + path.sep)) continue; // guard path traversal in zip names
             fs.mkdirSync(path.dirname(mf), {recursive: true});
             safeWriteFile(mf, m.buffer);
             mediaWritten++;
           }
         }
       }
+      const ok = dc.problems.length === 0;
       return {
         payload: {
-          ok: dc.problems.length === 0,
+          ok,
           sourcePath: filePath,
           savedTo,
-          ...(args.includeBase64 ? {sb3Base64: buffer.toString('base64')} : {}),
+          ...(includeBase64 ? {sb3Base64: buffer.toString('base64')} : {}),
           pseudo: dc.pseudo,
           totalBlocks: dc.totalBlocks,
           targetCount: dc.targetCount,
@@ -384,7 +466,7 @@ export async function callTool(name, rawArgs = {}) {
           notes: dc.notes,
           problems: dc.problems
         },
-        isError: false
+        isError: !ok
       };
     }
 
@@ -396,7 +478,9 @@ export async function callTool(name, rawArgs = {}) {
       catch (e) { throw new McpToolError(`不是有效的 .sb3 ZIP：${e.message}`, 'INVALID_SB3'); }
       const entry = zip.file('project.json');
       if (!entry) throw new McpToolError('无效的 .sb3：压缩包内缺少 project.json', 'INVALID_SB3');
-      const project = JSON.parse(await entry.async('string'));
+      let project;
+      try { project = JSON.parse(await entry.async('string')); }
+      catch { throw new McpToolError('无效的 .sb3：project.json 不是合法 JSON', 'INVALID_SB3'); }
       const rawProblems = validateProject(project, new Set(Object.keys(zip.files).filter(k => !zip.files[k].dir)));
       const problems = rawProblems.map(p => translateMessage(lang, p));
       const opcodeCounts = {};
@@ -434,7 +518,7 @@ export async function callTool(name, rawArgs = {}) {
           topOpcodes: topOpcodes.map(([opcode, count]) => ({opcode, count})),
           problems
         },
-        isError: false
+        isError: problems.length > 0
       };
     }
 
@@ -479,7 +563,7 @@ export async function callTool(name, rawArgs = {}) {
           substack: spec.sub || null,
           infix: spec.infix || null,
           defaultArgs: spec.defaultArgs || null,
-          syntaxExample: formatExample(spec, r.aliases[0] || r.op)
+          syntaxExample: formatExample(spec, (spec.en && spec.en[0]) || (r.en && r.en[0]) || r.aliases[0] || r.op)
         };
       });
       return {
@@ -515,7 +599,7 @@ export async function callTool(name, rawArgs = {}) {
         en: found.spec.en || [],
         ja: found.spec.ja || []
       };
-      const primary = (ref && ref.aliases[0]) || aliases.zh[0] || aliases.en[0] || found.op;
+      const primary = (found.spec.en && found.spec.en[0]) || (ref && ref.aliases && ref.aliases[0]) || aliases.en[0] || found.op;
       return {
         payload: {
           ok: true,
@@ -530,7 +614,7 @@ export async function callTool(name, rawArgs = {}) {
           infix: found.spec.infix || null,
           defaultArgs: found.spec.defaultArgs || null,
           scratch: cat ? {kind: cat.kind, category: cat.category, enText: cat.enText, inputs: cat.inputs || [], fields: cat.fields || []} : null,
-          syntaxExample: formatExample(found.spec, primary)
+          syntaxExample: formatExample(found.spec, primary, lang)
         },
         isError: false
       };
@@ -561,17 +645,23 @@ export async function callTool(name, rawArgs = {}) {
   }
 }
 
+// Bool slots cannot use a bare `true` literal (the compiler treats bare words as variable names), so
+// use an English boolean reporter alias that the compiler accepts.
 function formatExample(spec, alias) {
-  if (spec.infix) return `left ${alias} right`;
+  if (spec.infix) return `left ${spec.infix} right`;
   const args = (spec.params || []).map(p => {
     const t = String(p[1] || 'any');
     if (t.startsWith('menu:')) {
-      const m = MENU_SHADOW[t.slice(5)];
+      const kind = t.slice(5);
+      const m = MENU_SHADOW[kind];
       const labels = m ? menuLabelsFor(m, 'en') : [];
-      return `"${labels[0] !== undefined ? labels[0] : t.slice(5)}"`;
+      const nice = labels.find(l => /^[a-z][a-z0-9 \-\/]*$/.test(l));
+      const first = nice || (labels[0] !== undefined ? labels[0] : firstMenuValue(kind, 'en'));
+      return `"${first !== null && first !== undefined ? first : kind}"`;
     }
     if (t === 'num') return '10';
-    if (t === 'bool') return 'True';
+    if (t === 'bool') return 'mouse down';
+    if (t === 'var' || t === 'list') return 'item';
     return '"text"';
   });
   const call = args.length ? `(${args.join(', ')})` : '';
