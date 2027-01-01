@@ -630,10 +630,10 @@ export async function callTool(name, rawArgs = {}) {
           syntax: SYNTAX_TEXT.en,
     pseudocodeLanguage: 'English only (Python-style)',
           notes: [
-            '缩进决定积木嵌套；事件帽子与 C 形积木以冒号 : 结尾。',
-            '下拉菜单参数放在引号中，如 touching("边缘")、stop("全部")。',
-            '自定义积木名和变量名为单个词；变量赋值用 = 或 ←。',
-            '菜单选项和原始值可用 list_blocks / get_block 查询。'
+            'Indentation controls nesting; hats and C-blocks end with a colon :.',
+            'Dropdown menu arguments are quoted, e.g. touching("edge"), stop("all").',
+            'Custom block and variable names are single words; assign with = or ←.',
+            'Query list_blocks / get_block for menu options and raw values.'
           ]
         },
         isError: false
@@ -661,7 +661,11 @@ function formatExample(spec, alias) {
     }
     if (t === 'num') return '10';
     if (t === 'bool') return 'mouse down';
-    if (t === 'var' || t === 'list') return 'item';
+    if (t === 'color') return '"#ff0000"';
+    // var and list slots are name-valued, not expressions: they need declared identifiers,
+    // and list slots must reference a list rather than a scalar variable.
+    if (t === 'list') return 'trail';
+    if (t === 'var') return 'item';
     return '"text"';
   });
   const call = args.length ? `(${args.join(', ')})` : '';

@@ -179,8 +179,8 @@ export const OPS = {
   operator_mathop: {zh: ['数学'], en: ['mathop'], kind: 'reporter', out: 'num', params: [['@OPERATOR', 'menu:mathop'], ['NUM', 'num']]},
   operator_random: {zh: ['随机'], en: ['pick random'], kind: 'reporter', out: 'num', params: [['FROM', 'num'], ['TO', 'num']]},
   operator_not: {zh: ['非'], en: ['not'], kind: 'boolean', out: 'bool', prefix: true, params: [['OPERAND', 'bool']]},
-  operator_and: {zh: ['与'], en: ['and'], kind: 'boolean', out: 'bool', infix: '与', params: [['OPERAND1', 'bool'], ['OPERAND2', 'bool']]},
-  operator_or: {zh: ['或'], en: ['or'], kind: 'boolean', out: 'bool', infix: '或', params: [['OPERAND1', 'bool'], ['OPERAND2', 'bool']]},
+  operator_and: {zh: ['与'], en: ['and'], kind: 'boolean', out: 'bool', infix: 'and', params: [['OPERAND1', 'bool'], ['OPERAND2', 'bool']]},
+  operator_or: {zh: ['或'], en: ['or'], kind: 'boolean', out: 'bool', infix: 'or', params: [['OPERAND1', 'bool'], ['OPERAND2', 'bool']]},
 
   // ---- extension: pen ----
   pen_penDown: {zh: ['落笔', '下笔'], en: ['pen down'], params: []},

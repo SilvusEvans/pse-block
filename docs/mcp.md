@@ -160,7 +160,7 @@ node src/mcp.js
 
 ## 3. 推荐工作流
 
-1. `get_syntax`（拿对应语言骨架）或 `list_blocks`（查别名）。
+1. `get_syntax`（拿英文骨架）或 `list_blocks`（查别名）。
 2. `get_block`（确认菜单参数有哪些合法取值，尤其是严格菜单如按键、停止类型）。
 3. `compile_pseudo`（加 `parseCheck: true` 做双重验证）生成 `.sb3`。
 4. 如需核对产物，`inspect_sb3` 看结构，`decompile_sb3` 看反解文本。

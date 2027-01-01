@@ -651,8 +651,10 @@ function parseStmt(r, ctx) {
   }
   // Bare Python-like variable change: change score by 1  ->  handled by data_changevariableby alias too
 
-  // c-blocks and simple statements via alias table
-  const cb = tryAlias('c');
+  // A plain statement alias wins over a c-block alias with the same prefix: e.g.
+  // "if on edge bounce" starts with "if" (control_if), but has no colon/body.
+  const stFirst = tryAlias('stmt');
+  const cb = stFirst ? null : tryAlias('c');
   if (cb) {
     const spec = cb.spec;
     const args = parseCBlockArgs(r, spec);
@@ -697,7 +699,7 @@ function parseStmt(r, ctx) {
     return {t: 'cblock', op, spec: realSpec, args, body, body2, line: startLine, forever: isForever};
   }
 
-  const st = tryAlias('stmt');
+  const st = stFirst || tryAlias('stmt');
   if (st && !(r.is('punct') && r.cur.v === '=')) {
     const spec = st.spec;
     let args;

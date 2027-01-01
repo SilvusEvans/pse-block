@@ -9,6 +9,11 @@
 //   4. `list_blocks` / `get_block` / `compile_pseudo` / `get_syntax` agree on English aliases
 //      and menu options (no CJK menu labels leaking into English menus, all dslValue non-empty).
 //   5. get_syntax's inline example compiles cleanly with zero problems.
+//   6. Every syntaxExample returned by list_blocks (all 156 entries) and get_block compiles
+//      cleanly through compile_pseudo, so MCP examples never mislead callers.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {TOOL_DEFINITIONS, callTool} from '../src/mcp/tools.js';
 import {OPS, HATS, MENU_SHADOW} from '../src/core/catalog.js';
 import {menuLabelsFor} from '../src/core/aliases-i18n.js';
@@ -69,14 +74,71 @@ let zhRejected = false;
 try { await callTool('get_block', {name: '移动步'}); } catch { zhRejected = true; }
 if (!zhRejected) fail('get_block({name:"移动步"}) must reject Chinese aliases in English-only mode');
 
-// 5: get_syntax example compiles cleanly (syntax text contains code blocks + notes; check no CJK keywords)
+// 5: get_syntax's inline syntax reference compiles cleanly once its placeholder asset paths exist.
 const gs = unwrap(await callTool('get_syntax', {}));
-const example = gs.syntax || gs.pseudo || '';
-if (!example || !/when green flag clicked/.test(example)) fail('get_syntax syntax example is missing English keywords');
+const syntax = gs.syntax || '';
+if (!syntax || !/when green flag clicked/.test(syntax)) fail('get_syntax syntax example is missing English keywords');
+const assetPaths = [...syntax.matchAll(/(?:costume|sound|backdrop)\s+"([^"]+)"/g)].map(m => m[1]);
+const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'pseudo2sb3-check-syntax-'));
+try {
+  for (const rel of assetPaths) {
+    const file = path.join(tmpBase, rel);
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    if (rel.endsWith('.svg')) fs.writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    else if (rel.endsWith('.png')) fs.writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64'));
+    else if (rel.endsWith('.wav')) {
+      // Minimal 1-sample 8-bit PCM WAV header so the media detector accepts it.
+      const wav = Buffer.alloc(45);
+      wav.write('RIFF', 0); wav.writeUInt32LE(37, 4); wav.write('WAVE', 8);
+      wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
+      wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36);
+      wav.writeUInt32LE(1, 40); wav[44] = 0;
+      fs.writeFileSync(file, wav);
+    } else fs.writeFileSync(file, 'placeholder');
+  }
+  const syntaxCheck = await callTool('compile_pseudo', {source: syntax, lang: 'en', baseDir: tmpBase});
+  if (syntaxCheck.isError || syntaxCheck.payload?.ok !== true) {
+    fail(`get_syntax example fails to compile: ${syntaxCheck.payload?.error || 'unknown error'}`);
+  }
+} finally {
+  fs.rmSync(tmpBase, {recursive: true, force: true});
+}
+
+// 6: every syntaxExample from list_blocks / get_block must compile in a realistic scaffold.
+// Reporters/booleans are embedded in a statement; hats/C-blocks get an indented body;
+// declared `item` (var), `left`/`right` (bool vars) and `trail` (list) cover name-valued slots.
+const DECLS = 'stage:\n  var item = 0\n  var left = true\n  var right = true\n  list trail\n';
+const SCRIPT = DECLS + '  when green flag clicked:\n    ';
+
+function wrapExample(example, meta) {
+  if (meta.kind === 'hat' || meta.substack) return DECLS + example + '\n    pass\n';
+  if (meta.kind === 'boolean') return SCRIPT + `if (${example}):\n      pass\n`;
+  if (meta.kind === 'reporter') return SCRIPT + `say(${example})\n`;
+  return SCRIPT + example + '\n';
+}
+
+async function checkExample(label, example, meta) {
+  const result = await callTool('compile_pseudo', {source: wrapExample(example, meta), lang: 'en'});
+  if (result.isError || result.payload?.ok !== true) {
+    fail(`${label} syntaxExample "${example}" fails to compile: ${result.payload?.error || 'unknown error'}`);
+  }
+}
+
+const metas = new Map();
+for (const b of items) {
+  metas.set(b.op, unwrap(await callTool('get_block', {op: b.op, lang: 'en'})));
+  await checkExample(`list_blocks(${b.op})`, b.syntaxExample, metas.get(b.op));
+}
+// get_block also resolves via English aliases; check its example alongside the opcode lookups.
+for (const op of ['operator_and', 'operator_or', 'motion_ifonedgebounce', 'pen_setPenColorToColor', 'data_addtolist']) {
+  const gb = unwrap(await callTool('get_block', {op, lang: 'en'}));
+  await checkExample(`get_block(${op})`, gb.syntaxExample, gb);
+}
 
 if (problems.length) {
   console.error(`MCP catalog check failed (${problems.length}):`);
   for (const p of problems) console.error('  - ' + p);
   process.exit(1);
 }
-console.log(`MCP catalog OK (${TOOL_DEFINITIONS.length} tools, ${items.length} list_blocks entries, ${Object.keys(OPS).length} OPS, ${Object.keys(HATS).length} HATS)`);
+console.log(`MCP catalog OK (${TOOL_DEFINITIONS.length} tools, ${items.length} list_blocks entries, ${Object.keys(OPS).length} OPS, ${Object.keys(HATS).length} HATS, all syntaxExamples compile)`);
