@@ -1,6 +1,6 @@
 {
   "name": "pseudo2sb3",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "English Python-style pseudocode <-> Scratch .sb3 compiler with a four-language Electron UI, CLI and MCP server (SilvusEvans)",
