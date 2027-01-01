@@ -632,7 +632,7 @@ export async function callTool(name, rawArgs = {}) {
           notes: [
             'Indentation controls nesting; hats and C-blocks end with a colon :.',
             'Dropdown menu arguments are quoted, e.g. touching("edge"), stop("all").',
-            'Custom block and variable names are single words; assign with = or ←.',
+            'Custom block and variable names are single words; assign with =.',
             'Query list_blocks / get_block for menu options and raw values.'
           ]
         },
