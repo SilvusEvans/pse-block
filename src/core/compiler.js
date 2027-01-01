@@ -612,8 +612,10 @@ function parseStmt(r, ctx) {
     return {t: 'changevar', name, value, negative: NEG_VERBS.test(op), line: startLine};
   }
 
-  // c-blocks and simple statements via alias table
-  const cb = tryAlias('c');
+  // A plain statement alias wins over a c-block alias with the same prefix: e.g.
+  // "if on edge bounce" starts with "if" (control_if), but has no colon/body.
+  const stFirst = tryAlias('stmt');
+  const cb = stFirst ? null : tryAlias('c');
   if (cb) {
     const spec = cb.spec;
     const args = parseArgList(r, spec);
@@ -633,7 +635,7 @@ function parseStmt(r, ctx) {
     return {t: 'cblock', op, spec: OPS[op] ? {...OPS[op], op} : spec, args, body, body2, line: startLine, forever: /永远|永遠|ずっと/.test(cb.alias)};
   }
 
-  const st = tryAlias('stmt');
+  const st = stFirst || tryAlias('stmt');
   if (st && !(r.is('punct', '←') || r.is('punct', '='))) {
     const spec = st.spec;
     if (r.is('punct', '(')) {

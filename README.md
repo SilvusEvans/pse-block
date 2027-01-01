@@ -27,7 +27,7 @@ pseudo2sb3 ships a dependency-free MCP server over stdio (`src/mcp.js`), exposin
 
 ```bash
 npm run mcp            # start the stdio MCP server
-npm run mcp:selftest   # run the 9-check stdio smoke harness
+npm run mcp:selftest   # run the 10-check stdio smoke harness
 ```
 
 `mcpServers` configuration example and full tool parameter/return docs (Chinese):
